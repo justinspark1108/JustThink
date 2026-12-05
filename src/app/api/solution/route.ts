@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAIConfig, AI_MODEL } from '@/lib/config';
+import { openPuzzle } from '@/lib/puzzle-token';
 
 export async function POST(request: NextRequest) {
   try {
-    const { userSolution, actualSolution, scenario } = await request.json();
+    const { userSolution, puzzleToken } = await request.json();
 
-    if (!userSolution || !actualSolution || !scenario) {
+    if (!userSolution || !puzzleToken) {
       return NextResponse.json(
         { success: false, error: 'Missing required fields' },
         { status: 400 }
@@ -20,6 +21,15 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       );
     }
+
+    const puzzle = openPuzzle(puzzleToken, config.apiKey);
+    if (!puzzle) {
+      return NextResponse.json(
+        { success: false, error: 'This puzzle has expired or is invalid. Please generate a new one.' },
+        { status: 400 }
+      );
+    }
+    const { scenario, solution: actualSolution } = puzzle;
 
     const systemPrompt = `You are evaluating a player's solution to a lateral thinking puzzle.
 
@@ -117,7 +127,9 @@ IMPORTANT:
       evaluation: {
         ...evaluation,
         status
-      }
+      },
+      // Only send the real solution once the player has solved it.
+      ...(status === 'correct' ? { solution: actualSolution } : {})
     });
 
   } catch (error) {

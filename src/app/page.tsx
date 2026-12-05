@@ -26,7 +26,8 @@ interface Puzzle {
   id: string;
   scenario: string;
   theme: string;
-  solution: string;
+  /** Opaque, server-sealed token. The solution is never sent to the browser. */
+  token: string;
 }
 
 interface Message {
@@ -53,6 +54,8 @@ export default function Home() {
   const [solutionText, setSolutionText] = useState('');
   const [solutionResult, setSolutionResult] = useState<SolutionResult | null>(null);
   const [showSolution, setShowSolution] = useState(false);
+  const [revealedSolution, setRevealedSolution] = useState<string | null>(null);
+  const [isRevealing, setIsRevealing] = useState(false);
   const [isAsking, setIsAsking] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -128,6 +131,7 @@ export default function Home() {
     setQuestionCount(0);
     setSolutionResult(null);
     setShowSolution(false);
+    setRevealedSolution(null);
     setSolutionText('');
     setUserRating(0);
     setHoveredStar(0);
@@ -171,8 +175,7 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question: userQuestion,
-          scenario: puzzle.scenario,
-          solution: puzzle.solution,
+          puzzleToken: puzzle.token,
           conversationHistory: messages.filter(m => m.type === 'question').map((m, i) => ({
             question: m.content,
             answer: messages.filter(m => m.type === 'answer')[i]?.content || ''
@@ -212,8 +215,7 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           userSolution: solutionText.trim(),
-          actualSolution: puzzle.solution,
-          scenario: puzzle.scenario
+          puzzleToken: puzzle.token,
         }),
       });
 
@@ -221,6 +223,9 @@ export default function Home() {
 
       if (data.success) {
         setSolutionResult(data.evaluation);
+        if (data.solution) {
+          setRevealedSolution(data.solution);
+        }
       } else {
         setError(data.error || 'Failed to evaluate solution.');
       }
@@ -228,6 +233,38 @@ export default function Home() {
       setError('Connection error. Please try again.');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const revealSolution = async () => {
+    if (!puzzle || isRevealing) return;
+
+    if (revealedSolution) {
+      setShowSolution(true);
+      return;
+    }
+
+    setIsRevealing(true);
+
+    try {
+      const response = await fetch('/api/reveal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ puzzleToken: puzzle.token }),
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        setRevealedSolution(data.solution);
+        setShowSolution(true);
+      } else {
+        setError(data.error || 'Failed to reveal solution.');
+      }
+    } catch {
+      setError('Connection error. Please try again.');
+    } finally {
+      setIsRevealing(false);
     }
   };
 
@@ -301,6 +338,7 @@ export default function Home() {
     setQuestionCount(0);
     setSolutionResult(null);
     setShowSolution(false);
+    setRevealedSolution(null);
     setSolutionText('');
     setError(null);
     setUserRating(0);
@@ -640,8 +678,10 @@ export default function Home() {
                       {solutionResult && solutionResult.status !== 'correct' && (
                         <Button
                           variant="outline"
-                          onClick={() => setShowSolution(true)}
+                          onClick={revealSolution}
+                          disabled={isRevealing}
                         >
+                          {isRevealing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                           Reveal Solution
                         </Button>
                       )}
@@ -655,19 +695,21 @@ export default function Home() {
                 ) : (
                   <Button
                     variant="outline"
-                    onClick={() => setShowSolution(true)}
+                    onClick={revealSolution}
+                    disabled={isRevealing}
                     className="w-full"
                   >
+                    {isRevealing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     See Full Solution
                   </Button>
                 )}
 
                 {/* Full Solution Reveal */}
-                {showSolution && (
+                {showSolution && revealedSolution && (
                   <div className="p-4 rounded-lg bg-muted/50 border border-border/50">
                     <h4 className="font-semibold mb-2">The Solution:</h4>
                     <p className="text-sm text-muted-foreground leading-relaxed">
-                      {puzzle.solution}
+                      {revealedSolution}
                     </p>
                   </div>
                 )}

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAIConfig, AI_MODEL } from '@/lib/config';
+import { sealPuzzle } from '@/lib/puzzle-token';
 
 const THEME_PROMPTS: Record<string, string> = {
   crime: `A suspicious event — a crime or seemingly criminal situation with a clear, logical explanation. Think motives, alibis, red herrings, and unexpected innocence.`,
@@ -117,13 +118,20 @@ Return ONLY valid JSON, no markdown fences, no explanation:
       );
     }
 
+    const id = Date.now().toString();
+    // The solution stays sealed inside the token; the browser never sees it.
+    const token = sealPuzzle(
+      { id, theme, scenario: puzzle.scenario, solution: puzzle.solution },
+      config.apiKey
+    );
+
     return NextResponse.json({
       success: true,
       puzzle: {
-        id: Date.now().toString(),
+        id,
         scenario: puzzle.scenario,
         theme,
-        solution: puzzle.solution
+        token
       }
     });
 

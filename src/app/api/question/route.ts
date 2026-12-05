@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAIConfig, AI_MODEL } from '@/lib/config';
+import { openPuzzle } from '@/lib/puzzle-token';
 
 const HARD_SYSTEM_PROMPT = `You are the Game Master for a lateral thinking puzzle (yes/no game).
 
@@ -64,9 +65,9 @@ Return ONLY valid JSON. No markdown fences.`;
 
 export async function POST(request: NextRequest) {
   try {
-    const { question, scenario, solution, conversationHistory, mode = 'hard' } = await request.json();
+    const { question, puzzleToken, conversationHistory, mode = 'hard' } = await request.json();
 
-    if (!question || !scenario || !solution) {
+    if (!question || !puzzleToken) {
       return NextResponse.json(
         { success: false, error: 'Missing required fields' },
         { status: 400 }
@@ -81,6 +82,15 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       );
     }
+
+    const puzzle = openPuzzle(puzzleToken, config.apiKey);
+    if (!puzzle) {
+      return NextResponse.json(
+        { success: false, error: 'This puzzle has expired or is invalid. Please generate a new one.' },
+        { status: 400 }
+      );
+    }
+    const { scenario, solution } = puzzle;
 
     const historyText = conversationHistory?.length > 0
       ? conversationHistory.map((h: { question: string; answer: string }) => `Q: ${h.question}\nA: ${h.answer}`).join('\n')
