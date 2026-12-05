@@ -1,0 +1,197 @@
+#!/usr/bin/env bun
+// Puzzle prompt lab: generate puzzles from one or more prompt versions, score
+// them, and write a side-by-side report. See scripts/puzzle-lab/README.md.
+
+import { mkdir, readFile, writeFile } from 'fs/promises';
+import path from 'path';
+import { parseArgs } from 'util';
+import { THEMES, PROMPT_VERSIONS, pickSeeds, type PuzzleTheme } from '../../src/lib/puzzle-prompts';
+import { parsePuzzle } from '../../src/lib/puzzle-gen';
+import { createClient, type ModelClient } from './providers';
+import { judgePuzzle, metrics, normaliseJudgement, simulateSolve } from './rubric';
+import { renderHtml, renderMarkdown, type LabEntry, type LabRun } from './report';
+
+const HELP = `Usage:
+  bun run lab --prompts v1,v2 --gen zai:glm-4.6 --judge anthropic:claude-opus-5-5 [options]
+  bun run lab --import puzzles.json --judge anthropic:claude-opus-5-5   score puzzles written elsewhere
+  bun run lab --rerender lab-runs/<run>/run.json [--ratings ratings.json]
+
+Options:
+  --prompts      comma-separated prompt versions (default: all)          [${Object.keys(PROMPT_VERSIONS).join(', ')}]
+  --themes       comma-separated themes (default: all)                   [${THEMES.join(', ')}]
+  --n            puzzles per prompt per theme (default 4)
+  --gen          generator model, provider:model (default zai:$ZAI_MODEL or glm-4-plus)
+  --judge        judge model (default: same as --gen). A different model from --gen is more honest.
+  --solver       also make this model play each puzzle with yes/no questions (host = judge model)
+  --concurrency  parallel requests (default 2; Z.ai allows about 2 per second)
+  --out          output folder (default lab-runs/<timestamp>)
+  --note         a line of context shown at the top of the report
+  --ratings      ratings JSON copied from the HTML report, merged into the summary
+`;
+
+const { values: args } = parseArgs({
+  options: {
+    prompts: { type: 'string' },
+    themes: { type: 'string' },
+    n: { type: 'string', default: '4' },
+    gen: { type: 'string' },
+    judge: { type: 'string' },
+    solver: { type: 'string' },
+    concurrency: { type: 'string', default: '2' },
+    out: { type: 'string' },
+    note: { type: 'string' },
+    import: { type: 'string' },
+    rerender: { type: 'string' },
+    ratings: { type: 'string' },
+    rejudge: { type: 'boolean', default: false },
+    help: { type: 'boolean', short: 'h', default: false },
+  },
+});
+
+if (args.help) {
+  console.log(HELP);
+  process.exit(0);
+}
+
+/** Run tasks with at most `limit` in flight. */
+async function pool<T>(items: T[], limit: number, fn: (item: T, i: number) => Promise<void>) {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.max(1, limit) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      await fn(items[i], i);
+    }
+  }));
+}
+
+function list<T extends string>(value: string | undefined, all: readonly T[], what: string): T[] {
+  if (!value) return [...all];
+  const picked = value.split(',').map(s => s.trim()).filter(Boolean);
+  const bad = picked.filter(p => !(all as readonly string[]).includes(p));
+  if (bad.length) throw new Error(`Unknown ${what}: ${bad.join(', ')}. Choose from ${all.join(', ')}.`);
+  return picked as T[];
+}
+
+async function writeRun(run: LabRun, dir: string) {
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, 'run.json'), JSON.stringify(run, null, 2));
+  await writeFile(path.join(dir, 'report.md'), renderMarkdown(run));
+  await writeFile(path.join(dir, 'report.html'), renderHtml(run));
+  console.log(`\nWrote ${dir}/report.html, report.md and run.json`);
+  console.log(renderMarkdown(run).split('\n## ')[0]);
+}
+
+async function applyRatings(run: LabRun, file: string) {
+  const ratings = JSON.parse(await readFile(file, 'utf-8')) as Record<string, { rating?: number; note?: string }>;
+  for (const e of run.entries) {
+    const r = ratings[e.id];
+    if (r?.rating) e.human = { rating: r.rating, note: r.note };
+  }
+}
+
+async function scoreEntries(entries: LabEntry[], judge: ModelClient | null, solver: ModelClient | null, concurrency: number) {
+  let done = 0;
+  await pool(entries, concurrency, async e => {
+    if (e.error) return;
+    try {
+      if (judge && (!e.judge || args.rejudge)) e.judge = { ...(await judgePuzzle(judge, e.theme, e.puzzle)), by: judge.label };
+      if (solver && judge && !e.solve) e.solve = { ...(await simulateSolve(solver, judge, e.puzzle)), by: solver.label };
+    } catch (err) {
+      console.error(`  ${e.id}: scoring failed: ${(err as Error).message}`);
+    }
+    process.stdout.write(`\r  scored ${++done}/${entries.length}`);
+  });
+}
+
+async function main() {
+  const concurrency = Number(args.concurrency) || 2;
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+
+  // Re-render an existing run, optionally with Justin's ratings merged in.
+  if (args.rerender) {
+    const run = JSON.parse(await readFile(args.rerender, 'utf-8')) as LabRun;
+    if (args.ratings) await applyRatings(run, args.ratings);
+    await writeRun(run, args.out ?? path.dirname(args.rerender));
+    return;
+  }
+
+  // Score puzzles written somewhere else (by hand, by another tool, or by a model in chat).
+  if (args.import) {
+    const file = JSON.parse(await readFile(args.import, 'utf-8')) as Partial<LabRun> & { entries: Partial<LabEntry>[] };
+    const run: LabRun = {
+      id: file.id ?? `import-${stamp}`,
+      createdAt: file.createdAt ?? new Date().toISOString(),
+      note: args.note ?? file.note,
+      promptVersions: file.promptVersions
+        ?? [...new Set(file.entries.map(e => e.promptVersion!))].map(id => ({ id, summary: PROMPT_VERSIONS[id]?.summary ?? '' })),
+      entries: file.entries.map((e, i) => {
+        const raw = e.judge as unknown as Record<string, unknown> | undefined;
+        const judged = raw ? normaliseJudgement(raw) : null;
+        return {
+          id: e.id ?? `${e.promptVersion}-${e.theme}-${i}`,
+          promptVersion: e.promptVersion!,
+          theme: e.theme!,
+          seed: e.seed,
+          generator: e.generator ?? 'imported',
+          puzzle: e.puzzle!,
+          metrics: metrics(e.puzzle!),
+          judge: judged ? { ...judged, by: (raw?.by as string) ?? 'imported' } : undefined,
+        };
+      }),
+    };
+    const judge = args.judge ? await createClient(args.judge) : null;
+    const solver = args.solver ? await createClient(args.solver) : null;
+    if (judge) await scoreEntries(run.entries, judge, solver, concurrency);
+    if (args.ratings) await applyRatings(run, args.ratings);
+    await writeRun(run, args.out ?? path.join('lab-runs', run.id));
+    return;
+  }
+
+  // Full loop: generate, judge, (solve), report.
+  const versions = list(args.prompts, Object.keys(PROMPT_VERSIONS), 'prompt version');
+  const themes = list(args.themes, THEMES, 'theme') as PuzzleTheme[];
+  const n = Math.max(1, Number(args.n) || 4);
+  const genSpec = args.gen ?? `zai:${process.env.ZAI_MODEL || 'glm-4-plus'}`;
+  const generator = await createClient(genSpec);
+  const judge = await createClient(args.judge ?? genSpec);
+  const solver = args.solver ? await createClient(args.solver) : null;
+  if (judge.label === generator.label) console.warn('Note: the generator is also the judge, so scores will run generous.');
+
+  const run: LabRun = {
+    id: stamp,
+    createdAt: new Date().toISOString(),
+    note: args.note ?? `Generator ${generator.label}, judge ${judge.label}${solver ? `, solver ${solver.label}` : ''}.`,
+    promptVersions: versions.map(id => ({ id, summary: PROMPT_VERSIONS[id].summary })),
+    entries: [],
+  };
+
+  // Every version gets the same seeds per theme, so the comparison is fair.
+  const jobs = versions.flatMap(v => themes.flatMap((theme, t) =>
+    pickSeeds(n, t * 5).map((seed, k) => ({ v, theme, seed, k }))));
+
+  console.log(`Generating ${jobs.length} puzzles with ${generator.label}...`);
+  let done = 0;
+  await pool(jobs, concurrency, async ({ v, theme, seed, k }) => {
+    const prompt = PROMPT_VERSIONS[v];
+    const id = `${v}-${theme.replace(/\s+/g, '-')}-${k + 1}`;
+    try {
+      const reply = await generator.complete({ system: prompt.system(theme, []), user: prompt.user(theme, seed), temperature: 0.95, maxTokens: 2000 });
+      const puzzle = parsePuzzle(reply);
+      if (!puzzle) throw new Error(`unparseable reply: ${reply.slice(0, 120)}`);
+      run.entries.push({ id, promptVersion: v, theme, seed, generator: generator.label, puzzle, metrics: metrics(puzzle) });
+    } catch (err) {
+      run.entries.push({ id, promptVersion: v, theme, seed, generator: generator.label, puzzle: { scenario: '', solution: '' }, metrics: metrics({ scenario: '', solution: '' }), error: (err as Error).message });
+    }
+    process.stdout.write(`\r  generated ${++done}/${jobs.length}`);
+  });
+  run.entries.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+
+  console.log(`\nScoring with ${judge.label}${solver ? ` and solving with ${solver.label}` : ''}...`);
+  await scoreEntries(run.entries, judge, solver, concurrency);
+  await writeRun(run, args.out ?? path.join('lab-runs', stamp));
+}
+
+main().catch(err => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});

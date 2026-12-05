@@ -10,7 +10,8 @@
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:reset": "prisma migrate reset"
+    "db:reset": "prisma migrate reset",
+    "lab": "bun scripts/puzzle-lab/run.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -81,6 +82,7 @@
     "zustand": "^5.0.6"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@tailwindcss/postcss": "^4",
     "@types/react": "^19",
     "@types/react-dom": "^19",

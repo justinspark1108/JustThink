@@ -55,3 +55,6 @@ server.log
 .env.local
 .env.development.local
 !.env.example
+
+# puzzle prompt lab output
+/lab-runs/

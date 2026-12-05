@@ -5,15 +5,9 @@
 // scores them for fairness, consistency and "aha", and the best one wins.
 
 import { chatCompletion, extractJson } from '@/lib/ai';
+import { THEMES, type PuzzleTheme, getPromptVersion, pickSeeds } from '@/lib/puzzle-prompts';
 
-export const THEMES = ['crime', 'dark horror', 'logic'] as const;
-export type PuzzleTheme = (typeof THEMES)[number];
-
-export const THEME_PROMPTS: Record<PuzzleTheme, string> = {
-  crime: `A suspicious event — a crime or seemingly criminal situation with a clear, logical explanation. Think motives, alibis, red herrings, and unexpected innocence.`,
-  'dark horror': `A dark, unsettling scenario with a chilling but perfectly logical explanation. Think psychological horror, not supernatural — the horror comes from understanding what really happened.`,
-  logic: `A situation that seems impossible or paradoxical but makes complete sense once you understand the hidden context or constraint. Pure reasoning, no gore needed.`,
-};
+export { THEMES, type PuzzleTheme };
 
 export function isTheme(value: unknown): value is PuzzleTheme {
   return typeof value === 'string' && (THEMES as readonly string[]).includes(value);
@@ -22,6 +16,8 @@ export function isTheme(value: unknown): value is PuzzleTheme {
 export interface GeneratedPuzzle {
   scenario: string;
   solution: string;
+  /** The hidden fact in one line, when the prompt version asks for it. */
+  twist?: string;
 }
 
 export class GenerationError extends Error {
@@ -30,38 +26,31 @@ export class GenerationError extends Error {
   }
 }
 
-function generatorPrompt(theme: PuzzleTheme, avoid: string[]): string {
-  const avoidBlock = avoid.length > 0
-    ? `\n\nDo NOT resemble any of these recent puzzles:\n${avoid.map(s => `- ${s}`).join('\n')}`
-    : '';
-
-  return `You create lateral thinking puzzles with satisfying "aha" moments.
-
-THEME: ${THEME_PROMPTS[theme]}
-
-RULES:
-1. The scenario describes a surprising situation — NOT the solution
-2. The solution must be discoverable through yes/no questions
-3. No direct contradictions — scenario must be technically true
-4. No lying as objective fact — narrator cannot state falsehoods
-5. Reactions must logically fit the cause
-6. Solution must give a clear "aha" moment
-7. Be original — no famous puzzle variations
-8. Keep the scenario concise (2-3 sentences)
-9. Aim for solvability in about 15-25 questions for a thoughtful player${avoidBlock}
-
-Return ONLY valid JSON, no markdown fences, no explanation:
-{"scenario": "A surprising situation.", "solution": "The logical explanation."}`;
+/** Parse a generator reply into a puzzle, or null if it has no usable scenario/solution. */
+export function parsePuzzle(content: string, reasoning = ''): GeneratedPuzzle | null {
+  let text = content;
+  // Some models put the answer only in reasoning_content
+  if (!text.trim() && reasoning) {
+    const match = reasoning.match(/\{[\s\S]*"scenario"[\s\S]*?"solution"[\s\S]*?\}/);
+    if (match) text = match[0];
+  }
+  const parsed = extractJson(text);
+  const scenario = typeof parsed?.scenario === 'string' ? parsed.scenario.trim() : '';
+  const solution = typeof parsed?.solution === 'string' ? parsed.solution.trim() : '';
+  const twist = typeof parsed?.twist === 'string' ? parsed.twist.trim() : '';
+  if (!scenario || !solution) return null;
+  return twist ? { scenario, solution, twist } : { scenario, solution };
 }
 
 /** Generate one puzzle. Throws GenerationError on failure. */
 export async function generatePuzzle(
   theme: PuzzleTheme,
-  opts: { temperature?: number; avoid?: string[] } = {}
+  opts: { temperature?: number; avoid?: string[]; seed?: string } = {}
 ): Promise<GeneratedPuzzle> {
+  const prompt = getPromptVersion();
   const result = await chatCompletion({
-    system: generatorPrompt(theme, opts.avoid ?? []),
-    user: `Create a ${theme} lateral thinking puzzle. Return ONLY the JSON object.`,
+    system: prompt.system(theme, opts.avoid ?? []),
+    user: prompt.user(theme, opts.seed),
     temperature: opts.temperature ?? 0.8,
     maxTokens: 2000,
     timeoutMs: 60_000,
@@ -69,23 +58,12 @@ export async function generatePuzzle(
 
   if (!result.ok) throw new GenerationError(result.error, result.status);
 
-  let content = result.content;
-  // Some models put the answer only in reasoning_content
-  if (!content.trim() && result.reasoning) {
-    const match = result.reasoning.match(/\{[\s\S]*"scenario"[\s\S]*?"solution"[\s\S]*?\}/);
-    if (match) content = match[0];
-  }
-
-  const parsed = extractJson(content);
-  const scenario = typeof parsed?.scenario === 'string' ? parsed.scenario.trim() : '';
-  const solution = typeof parsed?.solution === 'string' ? parsed.solution.trim() : '';
-
-  if (!scenario || !solution) {
-    console.error('Unusable puzzle from model:', content.substring(0, 200));
+  const puzzle = parsePuzzle(result.content, result.reasoning);
+  if (!puzzle) {
+    console.error('Unusable puzzle from model:', result.content.substring(0, 200));
     throw new GenerationError('AI response did not contain a valid puzzle.');
   }
-
-  return { scenario, solution };
+  return puzzle;
 }
 
 export interface JudgedCandidate extends GeneratedPuzzle {
@@ -99,7 +77,7 @@ const JUDGE_PROMPT = `You are a strict editor for a daily lateral thinking puzzl
 Score each candidate from 0 to 100 on:
 - CONSISTENCY: every statement in the scenario is literally true given the solution. No cheats or lies.
 - FAIRNESS: a thoughtful player can reach the solution with yes/no questions (about 15-30). The solution is the single best explanation, not one of many.
-- AHA: the solution is surprising yet obvious in hindsight.
+- AHA: the solution is ONE hidden fact that makes every detail click at once. Penalise chains of events, schemes, legal procedure and backstory.
 - ORIGINALITY: not a retelling of a well-known classic lateral thinking puzzle.
 - CLARITY: the scenario is short, clear and intriguing.
 
@@ -159,11 +137,13 @@ export async function generateBestPuzzle(
   opts: { count?: number; avoid?: string[] } = {}
 ): Promise<BestPuzzle> {
   const count = opts.count ?? 3;
+  // A different setting per candidate, so the judge gets real alternatives.
+  const seeds = pickSeeds(count, Math.floor(Math.random() * 1000));
   const settled = await Promise.allSettled(
     // Stagger the starts: the Z.ai API allows about 2 requests per second.
     Array.from({ length: count }, (_, i) =>
       new Promise(resolve => setTimeout(resolve, i * 700))
-        .then(() => generatePuzzle(theme, { temperature: 0.95, avoid: opts.avoid })))
+        .then(() => generatePuzzle(theme, { temperature: 0.95, avoid: opts.avoid, seed: seeds[i] })))
   );
   const generated = settled
     .filter((r): r is PromiseFulfilledResult<GeneratedPuzzle> => r.status === 'fulfilled')
