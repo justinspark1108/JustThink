@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAIConfig, AI_MODEL } from '@/lib/config';
 import { openPuzzle } from '@/lib/puzzle-token';
+import { rateLimit, cleanText, tooLong, parseAnswer, LIMITS } from '@/lib/guard';
 
 const HARD_SYSTEM_PROMPT = `You are the Game Master for a lateral thinking puzzle (yes/no game).
 
@@ -65,7 +66,17 @@ Return ONLY valid JSON. No markdown fences.`;
 
 export async function POST(request: NextRequest) {
   try {
-    const { question, puzzleToken, conversationHistory, mode = 'hard' } = await request.json();
+    const limited = rateLimit(request, 'question');
+    if (limited) return limited;
+
+    const body = await request.json();
+    const { puzzleToken, conversationHistory } = body;
+    const mode = body.mode === 'easy' ? 'easy' : 'hard';
+    const question = cleanText(body.question);
+
+    if (question && question.length > LIMITS.question) {
+      return tooLong('Question', LIMITS.question);
+    }
 
     if (!question || !puzzleToken) {
       return NextResponse.json(
@@ -92,21 +103,32 @@ export async function POST(request: NextRequest) {
     }
     const { scenario, solution } = puzzle;
 
-    const historyText = conversationHistory?.length > 0
-      ? conversationHistory.map((h: { question: string; answer: string }) => `Q: ${h.question}\nA: ${h.answer}`).join('\n')
+    // Only keep well-formed, bounded entries; the most recent ones matter most.
+    const history = (Array.isArray(conversationHistory) ? conversationHistory : [])
+      .filter((h: unknown): h is { question: string; answer: string } =>
+        typeof (h as { question?: unknown })?.question === 'string' &&
+        typeof (h as { answer?: unknown })?.answer === 'string')
+      .slice(-LIMITS.historyEntries)
+      .map(h => ({
+        question: h.question.slice(0, LIMITS.question),
+        answer: parseAnswer(h.answer.slice(0, LIMITS.historyAnswer)),
+      }));
+
+    const historyText = history.length > 0
+      ? history.map(h => `Q: ${h.question}\nA: ${h.answer}`).join('\n')
       : 'None yet';
 
     const isEasy = mode === 'easy';
 
     const systemPrompt = isEasy
       ? EASY_SYSTEM_PROMPT
-        .replace('{scenario}', scenario)
-        .replace('{solution}', solution)
-        .replace('{history}', historyText)
+        .replace('{scenario}', () => scenario)
+        .replace('{solution}', () => solution)
+        .replace('{history}', () => historyText)
       : HARD_SYSTEM_PROMPT
-        .replace('{scenario}', scenario)
-        .replace('{solution}', solution)
-        .replace('{history}', historyText);
+        .replace('{scenario}', () => scenario)
+        .replace('{solution}', () => solution)
+        .replace('{history}', () => historyText);
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), isEasy ? 20000 : 15000);
@@ -135,8 +157,8 @@ export async function POST(request: NextRequest) {
     if (!response.ok) {
       console.error('Question API Error:', response.status, responseDataRaw.substring(0, 200));
       return NextResponse.json(
-        { success: false, error: `API Error: ${response.statusText}` },
-        { status: response.status }
+        { success: false, error: 'The AI service returned an error. Please try again.' },
+        { status: response.status === 429 ? 429 : 502 }
       );
     }
 
@@ -151,53 +173,22 @@ export async function POST(request: NextRequest) {
       if (jsonMatch) {
         try {
           const parsed = JSON.parse(jsonMatch[0]);
-          let answer = 'NOT RELEVANT';
-
-          if (parsed.answer) {
-            const upper = parsed.answer.toUpperCase();
-            if (upper.includes('NOT RELEVANT') || upper.includes('IRRELEVANT')) {
-              answer = 'NOT RELEVANT';
-            } else if (upper.includes('YES')) {
-              answer = 'YES';
-            } else if (upper.includes('NO')) {
-              answer = 'NO';
-            }
-          }
-
           return NextResponse.json({
             success: true,
-            answer,
-            hint: parsed.hint || null
+            answer: parseAnswer(parsed.answer),
+            hint: typeof parsed.hint === 'string' && parsed.hint.trim() ? parsed.hint.trim() : null
           });
         } catch {
-          // Fall through to hard mode parsing
+          // Fall through to plain-text parsing
         }
       }
 
-      // Fallback: treat as hard mode if JSON parse failed
-      const upper = rawContent.toUpperCase();
-      let answer = 'NOT RELEVANT';
-      if (upper.includes('NOT RELEVANT') || upper.includes('IRRELEVANT')) {
-        answer = 'NOT RELEVANT';
-      } else if (upper.includes('YES')) {
-        answer = 'YES';
-      } else if (upper.includes('NO')) {
-        answer = 'NO';
-      }
-      return NextResponse.json({ success: true, answer, hint: null });
+      // Fallback: the model ignored the JSON format
+      return NextResponse.json({ success: true, answer: parseAnswer(rawContent), hint: null });
     }
 
     // Hard mode: strict YES/NO/NOT RELEVANT
-    let answer = rawContent.toUpperCase();
-    if (answer.includes('NOT RELEVANT') || answer.includes('NOT-RELEVANT') || answer.includes('IRRELEVANT')) {
-      answer = 'NOT RELEVANT';
-    } else if (answer.includes('YES')) {
-      answer = 'YES';
-    } else if (answer.includes('NO')) {
-      answer = 'NO';
-    } else {
-      answer = 'NOT RELEVANT';
-    }
+    const answer = parseAnswer(rawContent);
 
     return NextResponse.json({ success: true, answer });
 

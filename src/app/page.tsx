@@ -50,6 +50,9 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(false);
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
+  // Successful question/answer pairs only, sent to the AI as context.
+  // Kept separate from `messages` so errors and hints can't misalign it.
+  const [history, setHistory] = useState<{ question: string; answer: string }[]>([]);
   const [questionCount, setQuestionCount] = useState(0);
   const [solutionText, setSolutionText] = useState('');
   const [solutionResult, setSolutionResult] = useState<SolutionResult | null>(null);
@@ -72,6 +75,9 @@ export default function Home() {
   const [speechSupported, setSpeechSupported] = useState(false);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const lastMessageRef = useRef<HTMLDivElement>(null);
+  // Bumped whenever a puzzle starts or is abandoned, so responses that arrive
+  // for an old puzzle are ignored instead of leaking into the new one.
+  const gameRef = useRef(0);
 
   const isSolved = solutionResult?.status === 'correct';
 
@@ -108,8 +114,18 @@ export default function Home() {
         };
 
         recognitionRef.current = recognition;
+
+        return () => {
+          recognition.abort();
+          recognitionRef.current = null;
+        };
       }
     }
+  }, []);
+
+  const stopListening = useCallback(() => {
+    recognitionRef.current?.abort();
+    setIsListening(false);
   }, []);
 
   const toggleListening = useCallback(() => {
@@ -119,15 +135,23 @@ export default function Home() {
       recognitionRef.current.stop();
       setIsListening(false);
     } else {
-      recognitionRef.current.start();
-      setIsListening(true);
+      try {
+        recognitionRef.current.start();
+        setIsListening(true);
+      } catch {
+        // start() throws if recognition is already running; reset it.
+        recognitionRef.current.abort();
+        setIsListening(false);
+      }
     }
   }, [isListening]);
 
   const generatePuzzle = async () => {
+    const gameId = ++gameRef.current;
     setIsLoading(true);
     setError(null);
     setMessages([]);
+    setHistory([]);
     setQuestionCount(0);
     setSolutionResult(null);
     setShowSolution(false);
@@ -146,6 +170,7 @@ export default function Home() {
       });
 
       const data = await response.json();
+      if (gameId !== gameRef.current) return;
 
       if (data.success) {
         setPuzzle(data.puzzle);
@@ -163,7 +188,9 @@ export default function Home() {
     if (!question.trim() || !puzzle || isAsking || isSolved) return;
 
     const userQuestion = question.trim();
+    const gameId = gameRef.current;
     setQuestion('');
+    setError(null);
 
     const questionId = Date.now().toString();
     setMessages(prev => [...prev, { id: questionId, type: 'question', content: userQuestion }]);
@@ -176,17 +203,16 @@ export default function Home() {
         body: JSON.stringify({
           question: userQuestion,
           puzzleToken: puzzle.token,
-          conversationHistory: messages.filter(m => m.type === 'question').map((m, i) => ({
-            question: m.content,
-            answer: messages.filter(m => m.type === 'answer')[i]?.content || ''
-          })),
+          conversationHistory: history,
           mode: gameMode,
         }),
       });
 
       const data = await response.json();
+      if (gameId !== gameRef.current) return;
 
       if (data.success) {
+        setHistory(prev => [...prev, { question: userQuestion, answer: data.answer }]);
         setMessages(prev => [...prev, { id: `${questionId}-answer`, type: 'answer', content: data.answer }]);
         setQuestionCount(prev => prev + 1);
 
@@ -198,16 +224,19 @@ export default function Home() {
         setMessages(prev => [...prev, { id: `${questionId}-error`, type: 'error', content: data.error || 'Failed to get answer.' }]);
       }
     } catch {
+      if (gameId !== gameRef.current) return;
       setMessages(prev => [...prev, { id: `${questionId}-error`, type: 'error', content: 'Connection error. Please try again.' }]);
     } finally {
-      setIsAsking(false);
+      if (gameId === gameRef.current) setIsAsking(false);
     }
   };
 
   const submitSolution = async () => {
     if (!solutionText.trim() || !puzzle || isSubmitting || isSolved) return;
 
+    const gameId = gameRef.current;
     setIsSubmitting(true);
+    setError(null);
 
     try {
       const response = await fetch('/api/solution', {
@@ -220,6 +249,7 @@ export default function Home() {
       });
 
       const data = await response.json();
+      if (gameId !== gameRef.current) return;
 
       if (data.success) {
         setSolutionResult(data.evaluation);
@@ -230,9 +260,9 @@ export default function Home() {
         setError(data.error || 'Failed to evaluate solution.');
       }
     } catch {
-      setError('Connection error. Please try again.');
+      if (gameId === gameRef.current) setError('Connection error. Please try again.');
     } finally {
-      setIsSubmitting(false);
+      if (gameId === gameRef.current) setIsSubmitting(false);
     }
   };
 
@@ -244,6 +274,7 @@ export default function Home() {
       return;
     }
 
+    const gameId = gameRef.current;
     setIsRevealing(true);
 
     try {
@@ -254,6 +285,7 @@ export default function Home() {
       });
 
       const data = await response.json();
+      if (gameId !== gameRef.current) return;
 
       if (data.success) {
         setRevealedSolution(data.solution);
@@ -262,9 +294,9 @@ export default function Home() {
         setError(data.error || 'Failed to reveal solution.');
       }
     } catch {
-      setError('Connection error. Please try again.');
+      if (gameId === gameRef.current) setError('Connection error. Please try again.');
     } finally {
-      setIsRevealing(false);
+      if (gameId === gameRef.current) setIsRevealing(false);
     }
   };
 
@@ -333,7 +365,14 @@ export default function Home() {
   };
 
   const resetGame = () => {
+    gameRef.current++;
+    stopListening();
     setPuzzle(null);
+    setIsAsking(false);
+    setIsSubmitting(false);
+    setIsRevealing(false);
+    setQuestion('');
+    setHistory([]);
     setMessages([]);
     setQuestionCount(0);
     setSolutionResult(null);
@@ -587,6 +626,7 @@ export default function Home() {
                       onChange={(e) => setQuestion(e.target.value)}
                       onKeyDown={handleKeyPress}
                       placeholder="Is there anyone else involved?"
+                      maxLength={300}
                       disabled={isAsking || isSolved}
                       className="flex-1"
                     />
@@ -662,6 +702,7 @@ export default function Home() {
                       value={solutionText}
                       onChange={(e) => setSolutionText(e.target.value)}
                       placeholder="Describe what you think happened..."
+                      maxLength={2000}
                       disabled={isSubmitting}
                       rows={3}
                       className="resize-none"
@@ -675,14 +716,14 @@ export default function Home() {
                         {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                         Submit Answer
                       </Button>
-                      {solutionResult && solutionResult.status !== 'correct' && (
+                      {!showSolution && (
                         <Button
                           variant="outline"
                           onClick={revealSolution}
                           disabled={isRevealing}
                         >
                           {isRevealing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                          Reveal Solution
+                          {solutionResult ? 'Reveal Solution' : 'Give Up'}
                         </Button>
                       )}
                     </div>

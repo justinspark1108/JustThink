@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAIConfig } from '@/lib/config';
 import { openPuzzle } from '@/lib/puzzle-token';
+import { rateLimit } from '@/lib/guard';
 
 // Returns the solution when the player explicitly chooses to give up and reveal it.
 export async function POST(request: NextRequest) {
   try {
+    const limited = rateLimit(request, 'reveal');
+    if (limited) return limited;
+
     const { puzzleToken } = await request.json();
 
     const config = await getAIConfig();

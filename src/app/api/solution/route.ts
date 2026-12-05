@@ -1,10 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAIConfig, AI_MODEL } from '@/lib/config';
 import { openPuzzle } from '@/lib/puzzle-token';
+import { rateLimit, cleanText, tooLong, LIMITS } from '@/lib/guard';
 
 export async function POST(request: NextRequest) {
   try {
-    const { userSolution, puzzleToken } = await request.json();
+    const limited = rateLimit(request, 'solution');
+    if (limited) return limited;
+
+    const body = await request.json();
+    const puzzleToken = body.puzzleToken;
+    const userSolution = cleanText(body.userSolution);
+
+    if (userSolution && userSolution.length > LIMITS.userSolution) {
+      return tooLong('Your answer', LIMITS.userSolution);
+    }
 
     if (!userSolution || !puzzleToken) {
       return NextResponse.json(
@@ -91,8 +101,8 @@ IMPORTANT:
     if (!response.ok) {
       console.error('Solution API Error:', response.status, responseDataRaw.substring(0, 200));
       return NextResponse.json(
-        { success: false, error: `API Error: ${response.statusText}` },
-        { status: response.status }
+        { success: false, error: 'The AI service returned an error. Please try again.' },
+        { status: response.status === 429 ? 429 : 502 }
       );
     }
 
@@ -111,7 +121,32 @@ IMPORTANT:
       );
     }
 
-    const evaluation = JSON.parse(jsonMatch[0]);
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(jsonMatch[0]);
+    } catch {
+      console.error('Unparseable evaluation:', jsonMatch[0].substring(0, 200));
+      return NextResponse.json(
+        { success: false, error: 'Failed to evaluate solution. Please try again.' },
+        { status: 502 }
+      );
+    }
+
+    // The model may return accuracy as a number, a string like "90" or "90%",
+    // or omit it. Normalise to an integer 0-100, falling back to isCorrect.
+    const rawAccuracy = parseFloat(String(parsed.accuracy ?? '').replace('%', ''));
+    const accuracy = Number.isFinite(rawAccuracy)
+      ? Math.round(Math.min(100, Math.max(0, rawAccuracy)))
+      : parsed.isCorrect === true ? 100 : 0;
+
+    const evaluation = {
+      accuracy,
+      isCorrect: accuracy >= 85,
+      feedback: typeof parsed.feedback === 'string' ? parsed.feedback : '',
+      missingElements: Array.isArray(parsed.missingElements)
+        ? parsed.missingElements.filter((m): m is string => typeof m === 'string')
+        : [],
+    };
 
     let status: 'correct' | 'partial' | 'incorrect';
     if (evaluation.accuracy >= 85) {

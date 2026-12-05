@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAIConfig, AI_MODEL } from '@/lib/config';
 import { sealPuzzle } from '@/lib/puzzle-token';
+import { rateLimit } from '@/lib/guard';
 
 const THEME_PROMPTS: Record<string, string> = {
   crime: `A suspicious event — a crime or seemingly criminal situation with a clear, logical explanation. Think motives, alibis, red herrings, and unexpected innocence.`,
@@ -10,9 +11,13 @@ const THEME_PROMPTS: Record<string, string> = {
 
 export async function POST(request: NextRequest) {
   try {
-    const { theme } = await request.json();
+    const limited = rateLimit(request, 'generate');
+    if (limited) return limited;
 
-    const themePrompt = THEME_PROMPTS[theme] || THEME_PROMPTS.crime;
+    const body = await request.json();
+    // Only known themes reach the prompt; anything else falls back to crime.
+    const theme: string = typeof body.theme === 'string' && body.theme in THEME_PROMPTS ? body.theme : 'crime';
+    const themePrompt = THEME_PROMPTS[theme];
 
     const config = await getAIConfig();
 
@@ -70,8 +75,8 @@ Return ONLY valid JSON, no markdown fences, no explanation:
     if (!response.ok) {
       console.error('Generate API Error:', response.status, responseDataRaw.substring(0, 300));
       return NextResponse.json(
-        { success: false, error: `API Error: ${response.statusText}` },
-        { status: response.status }
+        { success: false, error: 'The AI service returned an error. Please try again.' },
+        { status: response.status === 429 ? 429 : 502 }
       );
     }
 
@@ -109,9 +114,19 @@ Return ONLY valid JSON, no markdown fences, no explanation:
       );
     }
 
-    const puzzle = JSON.parse(jsonMatch[0]);
+    let puzzle: { scenario?: unknown; solution?: unknown };
+    try {
+      puzzle = JSON.parse(jsonMatch[0]);
+    } catch {
+      console.error('Unparseable puzzle JSON:', jsonMatch[0].substring(0, 200));
+      return NextResponse.json(
+        { success: false, error: 'AI response did not contain valid JSON. Please try again.' },
+        { status: 502 }
+      );
+    }
 
-    if (!puzzle.scenario || !puzzle.solution) {
+    if (typeof puzzle.scenario !== 'string' || typeof puzzle.solution !== 'string' ||
+        !puzzle.scenario.trim() || !puzzle.solution.trim()) {
       return NextResponse.json(
         { success: false, error: 'Invalid puzzle format. Please try again.' },
         { status: 500 }
