@@ -104,8 +104,35 @@ The puzzle generation follows these rules to ensure quality:
 
 1. Push to GitHub
 2. Connect Vercel to your repo
-3. Set environment variables (create from .z-ai-config)
-4. Deploy
+3. Add a Postgres database: in the Vercel project, open **Storage → Create Database** and pick **Neon** (free tier is plenty). Connect it to the project; this sets `DATABASE_URL` for you.
+4. Set environment variables (Project → Settings → Environment Variables):
+   - `ZAI_BASE_URL`, `ZAI_API_KEY` (from your `.z-ai-config`)
+   - `CRON_SECRET`: any long random string (e.g. `openssl rand -hex 32`). Vercel sends it to the cron job so nobody else can trigger generation.
+   - Optional: `PUZZLE_TOKEN_SECRET`, `DAILY_TIMEZONE` (default `America/New_York`), `DAILY_LAUNCH_DATE` (date of puzzle #1, default `2026-12-05`)
+5. Create the tables once, from your machine, using the database URL from Vercel:
+   ```bash
+   DATABASE_URL="postgres://..." bunx prisma db push
+   ```
+6. Deploy. The cron in `vercel.json` runs daily at 17:00 UTC and makes sure today's and tomorrow's puzzles exist. To create today's puzzle right away, open `https://<your-domain>/api/daily` once (or call `/api/cron/daily` with `Authorization: Bearer $CRON_SECRET`).
+
+## Daily Puzzle
+
+- Everyone gets the same puzzle each day. The day flips at midnight in `DAILY_TIMEZONE`.
+- Each puzzle is picked by generating 3 candidates and having the AI judge them for consistency, fairness, "aha" and originality. The winner, its score and all candidates are stored in the `DailyPuzzle` table, so you can review them in any Postgres client (or `bunx prisma studio`).
+- If the cron ever misses a day, the first visitor's request generates the puzzle on demand (this takes 30-60 seconds).
+- Themes rotate: crime, dark horror, logic.
+- Progress, results and streaks are saved in the browser (localStorage), so they are per device. Only puzzles solved on their own day count toward the streak.
+- To replace a bad puzzle, delete its row in `DailyPuzzle` and open `/api/daily` again.
+
+### Local development
+
+The app now uses Postgres. Either point `DATABASE_URL` in `.env` at a Neon dev branch, or run Postgres locally:
+```bash
+docker run -d --name justthink-db -e POSTGRES_PASSWORD=pg -p 5432:5432 postgres:16
+echo 'DATABASE_URL="postgresql://postgres:pg@localhost:5432/postgres"' > .env
+bunx prisma db push
+```
+In development, `/api/cron/daily` works without `CRON_SECRET`.
 
 ### Self-hosted
 

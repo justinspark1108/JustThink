@@ -25,6 +25,7 @@ export const RATE_LIMITS = {
   solution: { limit: 20, windowMs: 60_000 },
   reveal: { limit: 30, windowMs: 60_000 },
   rate: { limit: 10, windowMs: 60_000 },
+  daily: { limit: 60, windowMs: 60_000 },
 } as const;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;
