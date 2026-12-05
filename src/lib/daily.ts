@@ -1,0 +1,104 @@
+// Daily puzzle: one puzzle per calendar day, shared by everyone.
+//
+// "Today" is the calendar date in DAILY_TIMEZONE (default America/New_York),
+// so the puzzle flips at local midnight there, not at UTC midnight.
+
+import { Prisma } from '@prisma/client';
+import { db } from '@/lib/db';
+import { THEMES, generateBestPuzzle, type PuzzleTheme } from '@/lib/puzzle-gen';
+
+export const DAILY_TIMEZONE = process.env.DAILY_TIMEZONE || 'America/New_York';
+/** Date of puzzle #1. Earlier dates are never served. */
+export const DAILY_LAUNCH_DATE = process.env.DAILY_LAUNCH_DATE || '2026-12-05';
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isDateKey(value: unknown): value is string {
+  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(value);
+}
+
+/** YYYY-MM-DD for `now` in DAILY_TIMEZONE. */
+export function todayKey(now = new Date()): string {
+  // en-CA formats as YYYY-MM-DD
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: DAILY_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+function dayIndex(key: string): number {
+  return Math.floor(Date.parse(`${key}T00:00:00Z`) / 86_400_000);
+}
+
+export function addDays(key: string, days: number): string {
+  return new Date((dayIndex(key) + days) * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Puzzle number for a date: launch day is #1. */
+export function puzzleNumber(key: string): number {
+  return dayIndex(key) - dayIndex(DAILY_LAUNCH_DATE) + 1;
+}
+
+/** Themes rotate daily: crime, dark horror, logic, crime, ... */
+export function themeForDate(key: string): PuzzleTheme {
+  const i = ((puzzleNumber(key) - 1) % THEMES.length + THEMES.length) % THEMES.length;
+  return THEMES[i];
+}
+
+/** A date players may open: between launch and today, inclusive. */
+export function isPlayableDate(key: string, today = todayKey()): boolean {
+  return isDateKey(key) && key >= DAILY_LAUNCH_DATE && key <= today;
+}
+
+export async function findDailyPuzzle(key: string) {
+  return db.dailyPuzzle.findUnique({ where: { date: key } });
+}
+
+/**
+ * Return the puzzle for `key`, generating and storing it first if needed.
+ * Safe to call concurrently: if two requests race, the loser reads the
+ * winner's row (the date column is unique).
+ */
+export async function getOrCreateDailyPuzzle(key: string) {
+  const existing = await findDailyPuzzle(key);
+  if (existing) return { puzzle: existing, created: false };
+
+  // Steer away from recent puzzles so consecutive days feel different.
+  const recent = await db.dailyPuzzle.findMany({
+    orderBy: { date: 'desc' },
+    take: 14,
+    select: { scenario: true },
+  });
+
+  const theme = themeForDate(key);
+  const { chosen, candidates } = await generateBestPuzzle(theme, {
+    count: 3,
+    avoid: recent.map(r => r.scenario),
+  });
+
+  try {
+    const puzzle = await db.dailyPuzzle.create({
+      data: {
+        date: key,
+        number: puzzleNumber(key),
+        theme,
+        scenario: chosen.scenario,
+        solution: chosen.solution,
+        judgeScore: chosen.score,
+        judgeNotes: chosen.notes || null,
+        candidates: candidates as unknown as Prisma.InputJsonValue,
+      },
+    });
+    return { puzzle, created: true };
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      const winner = await findDailyPuzzle(key);
+      if (winner) return { puzzle: winner, created: false };
+    }
+    throw error;
+  }
+}

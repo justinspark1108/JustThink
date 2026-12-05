@@ -1,34 +1,35 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+// Prisma schema: https://pris.ly/d/prisma-schema
+//
+// Hosted Postgres (e.g. Neon via the Vercel Marketplace). SQLite files don't
+// persist on Vercel, so daily puzzles and ratings need a real database.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
-model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  name      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-
-model Post {
-  id        String   @id @default(cuid())
-  title     String
-  content   String?
-  published Boolean  @default(false)
-  authorId  String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+/// One puzzle per calendar day, shared by every player.
+model DailyPuzzle {
+  id         String   @id @default(cuid())
+  /// Calendar date in DAILY_TIMEZONE, formatted YYYY-MM-DD.
+  date       String   @unique
+  /// Sequential puzzle number shown to players (#1, #2, ...).
+  number     Int      @unique
+  theme      String
+  scenario   String
+  /// Never sent to the browser except after a solve or give-up.
+  solution   String
+  /// The judge's score for the chosen candidate (0-100).
+  judgeScore Int?
+  /// The judge's notes on the chosen candidate.
+  judgeNotes String?
+  /// All generated candidates and their scores, for later review.
+  candidates Json?
+  createdAt  DateTime @default(now())
 }
 
 model PuzzleRating {
@@ -39,4 +40,6 @@ model PuzzleRating {
   rating    Int
   feedback  String?
   createdAt DateTime @default(now())
+
+  @@index([puzzleId])
 }
