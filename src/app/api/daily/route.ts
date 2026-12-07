@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAIConfig } from '@/lib/config';
+import { getTokenSecret } from '@/lib/config';
 import { sealPuzzle } from '@/lib/puzzle-token';
 import { rateLimit } from '@/lib/guard';
 import { GenerationError } from '@/lib/puzzle-gen';
@@ -23,10 +23,10 @@ export async function GET(request: NextRequest) {
     const limited = rateLimit(request, 'daily');
     if (limited) return limited;
 
-    const config = await getAIConfig();
-    if (!config) {
+    const secret = await getTokenSecret();
+    if (!secret) {
       return NextResponse.json(
-        { success: false, error: 'AI configuration not found.' },
+        { success: false, error: 'Server is missing PUZZLE_TOKEN_SECRET or an AI key.' },
         { status: 500 }
       );
     }
@@ -64,7 +64,7 @@ export async function GET(request: NextRequest) {
     const id = `daily-${puzzle.date}`;
     const token = sealPuzzle(
       { id, theme: puzzle.theme, scenario: puzzle.scenario, solution: puzzle.solution },
-      config.apiKey
+      secret
     );
 
     return NextResponse.json({

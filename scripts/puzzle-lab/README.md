@@ -17,17 +17,23 @@ bun run lab --import puzzles.json --judge anthropic:claude-opus-5-5
 
 # Fold your ratings (copied from the HTML report) into the summary table
 bun run lab --rerender lab-runs/<run>/run.json --ratings ratings.json
+
+# Review page: puzzle + solution + realistic player questions answered by each host model.
+# You mark keep/fix/drop, comment, and pick what you'd answer; agreement per model updates live.
+bun run lab --review lab-runs/<run>/run.json --prompts v3 \
+  --answerers deepseek:deepseek-flash,zai:glm-4-plus --questioner anthropic:claude-opus-5-5
+
+# Turn the review you copied from that page into review.md, with agreement per model
+bun run lab --review lab-runs/<run>/review-run.json --feedback my-review.json
 ```
+
+The host answers use the app's real hard-mode host prompt (`src/lib/host.ts`), so the review shows what players would get.
 
 Each run writes `lab-runs/<timestamp>/report.html`, `report.md` and `run.json` (ignored by git). `bun run lab --help` lists every option.
 
 Models are named `provider:model`:
 
-| Provider | Credentials (environment only) |
-|---|---|
-| `zai` | `ZAI_BASE_URL` + `ZAI_API_KEY`, or `.z-ai-config`, the same as the app |
-| `anthropic` | `ANTHROPIC_API_KEY`, or `ant auth login`. `LAB_CLAUDE_EFFORT` sets effort (default `high`) |
-| `openai` | `OPENAI_API_KEY`, plus `OPENAI_BASE_URL` for any OpenAI-compatible host |
+The lab calls models through the app's own AI layer (`src/lib/ai.ts`), with the same providers and keys as the app: `anthropic`, `deepseek`, `zai` and `openai` (see "AI Models" in `SETUP.md`). `LAB_CLAUDE_EFFORT` sets Claude's effort in the lab (default `high`).
 
 Use a different model to judge than to generate. A model grading its own puzzles is generous.
 

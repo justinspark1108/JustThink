@@ -49,11 +49,13 @@ export async function generatePuzzle(
 ): Promise<GeneratedPuzzle> {
   const prompt = getPromptVersion();
   const result = await chatCompletion({
+    role: 'generate',
     system: prompt.system(theme, opts.avoid ?? []),
     user: prompt.user(theme, opts.seed),
     temperature: opts.temperature ?? 0.8,
     maxTokens: 2000,
-    timeoutMs: 60_000,
+    // Room for a thinking model writing at high effort.
+    timeoutMs: 120_000,
   });
 
   if (!result.ok) throw new GenerationError(result.error, result.status);
@@ -94,11 +96,12 @@ async function judgeCandidates(candidates: GeneratedPuzzle[]): Promise<JudgedCan
   const unjudged = candidates.map(c => ({ ...c, score: null, fatalFlaw: false, notes: '' }));
 
   const result = await chatCompletion({
+    role: 'judge',
     system: JUDGE_PROMPT,
     user: listing,
     temperature: 0.1,
     maxTokens: 1200,
-    timeoutMs: 60_000,
+    timeoutMs: 90_000,
   });
 
   if (!result.ok) {

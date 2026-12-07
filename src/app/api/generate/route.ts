@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAIConfig } from '@/lib/config';
+import { getTokenSecret } from '@/lib/config';
 import { sealPuzzle } from '@/lib/puzzle-token';
 import { rateLimit } from '@/lib/guard';
 import { generatePuzzle, isTheme, GenerationError } from '@/lib/puzzle-gen';
@@ -14,10 +14,10 @@ export async function POST(request: NextRequest) {
     // Only known themes reach the prompt; anything else falls back to crime.
     const theme = isTheme(body.theme) ? body.theme : 'crime';
 
-    const config = await getAIConfig();
-    if (!config) {
+    const secret = await getTokenSecret();
+    if (!secret) {
       return NextResponse.json(
-        { success: false, error: 'AI configuration not found. Set ZAI_BASE_URL and ZAI_API_KEY environment variables, or create a .z-ai-config file.' },
+        { success: false, error: 'Server is missing PUZZLE_TOKEN_SECRET or an AI key.' },
         { status: 500 }
       );
     }
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     // The solution stays sealed inside the token; the browser never sees it.
     const token = sealPuzzle(
       { id, theme, scenario: puzzle.scenario, solution: puzzle.solution },
-      config.apiKey
+      secret
     );
 
     return NextResponse.json({

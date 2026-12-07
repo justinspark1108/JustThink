@@ -36,4 +36,17 @@ export async function getAIConfig(): Promise<AIConfig | null> {
   return null;
 }
 
-export const AI_MODEL = process.env.ZAI_MODEL || 'glm-4-plus';
+/**
+ * Secret for sealing puzzle tokens. Set PUZZLE_TOKEN_SECRET in production.
+ * Without it, falls back to an AI provider key (Z.ai first, as before), so
+ * switching models never breaks puzzles unless the fallback key changes.
+ */
+export async function getTokenSecret(): Promise<string | null> {
+  if (process.env.PUZZLE_TOKEN_SECRET) return process.env.PUZZLE_TOKEN_SECRET;
+  const zai = await getAIConfig();
+  return zai?.apiKey
+    || process.env.ANTHROPIC_API_KEY
+    || process.env.DEEPSEEK_API_KEY
+    || process.env.OPENAI_API_KEY
+    || null;
+}

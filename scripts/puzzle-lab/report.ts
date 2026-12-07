@@ -2,6 +2,7 @@
 // HTML page (for skimming and rating side by side).
 
 import { DIMENSIONS, type Dimension, type Judgement, type LabPuzzle, type Metrics, type SolveResult } from './rubric';
+import type { QuestionCheck } from './review';
 
 export interface LabEntry {
   id: string;
@@ -14,6 +15,8 @@ export interface LabEntry {
   judge?: Judgement & { by: string };
   solve?: SolveResult & { by: string };
   human?: { rating: number; note?: string };
+  /** Player questions with each host model's answer, for the review page. */
+  questions?: QuestionCheck[];
   error?: string;
 }
 

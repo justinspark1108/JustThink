@@ -10,11 +10,14 @@ import { parsePuzzle } from '../../src/lib/puzzle-gen';
 import { createClient, type ModelClient } from './providers';
 import { judgePuzzle, metrics, normaliseJudgement, simulateSolve } from './rubric';
 import { renderHtml, renderMarkdown, type LabEntry, type LabRun } from './report';
+import { hostAnswer, renderReviewHtml, renderReviewMarkdown, writeQuestions, type ReviewFeedback } from './review';
 
 const HELP = `Usage:
   bun run lab --prompts v1,v2 --gen zai:glm-4.6 --judge anthropic:claude-opus-5-5 [options]
   bun run lab --import puzzles.json --judge anthropic:claude-opus-5-5   score puzzles written elsewhere
   bun run lab --rerender lab-runs/<run>/run.json [--ratings ratings.json]
+  bun run lab --review lab-runs/<run>/run.json --answerers deepseek:deepseek-flash,zai:glm-4-plus
+        build the human review page: puzzle + solution + player questions answered by each host model
 
 Options:
   --prompts      comma-separated prompt versions (default: all)          [${Object.keys(PROMPT_VERSIONS).join(', ')}]
@@ -27,6 +30,12 @@ Options:
   --out          output folder (default lab-runs/<timestamp>)
   --note         a line of context shown at the top of the report
   --ratings      ratings JSON copied from the HTML report, merged into the summary
+
+Review options:
+  --answerers    host models to compare, comma-separated (they answer with the app's real host prompt)
+  --questioner   model that writes realistic player questions (default: first answerer)
+  --questions    questions per puzzle (default 8)
+  --feedback     review JSON copied from the review page; writes review.md with agreement per model
 `;
 
 const { values: args } = parseArgs({
@@ -43,6 +52,11 @@ const { values: args } = parseArgs({
     import: { type: 'string' },
     rerender: { type: 'string' },
     ratings: { type: 'string' },
+    review: { type: 'string' },
+    answerers: { type: 'string' },
+    questioner: { type: 'string' },
+    questions: { type: 'string', default: '8' },
+    feedback: { type: 'string' },
     rejudge: { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h', default: false },
   },
@@ -112,6 +126,48 @@ async function main() {
     const run = JSON.parse(await readFile(args.rerender, 'utf-8')) as LabRun;
     if (args.ratings) await applyRatings(run, args.ratings);
     await writeRun(run, args.out ?? path.dirname(args.rerender));
+    return;
+  }
+
+  // Human review page: puzzle + solution + host answers to realistic questions.
+  if (args.review) {
+    const run = JSON.parse(await readFile(args.review, 'utf-8')) as LabRun;
+    if (args.prompts) {
+      const keep = args.prompts.split(',').map(s => s.trim());
+      run.entries = run.entries.filter(e => keep.includes(e.promptVersion));
+      run.promptVersions = run.promptVersions.filter(v => keep.includes(v.id));
+    }
+    const answerers = (args.answerers ?? '').split(',').map(s => s.trim()).filter(Boolean).map(createClient);
+    if (answerers.length) {
+      const questioner = createClient(args.questioner ?? answerers[0].label);
+      const perPuzzle = Math.max(1, Number(args.questions) || 8);
+      let done = 0;
+      const live = run.entries.filter(e => !e.error);
+      console.log(`Writing questions with ${questioner.label}, answering with ${answerers.map(a => a.label).join(', ')}...`);
+      await pool(live, concurrency, async e => {
+        try {
+          if (!e.questions?.length) e.questions = (await writeQuestions(questioner, e, perPuzzle)).map(q => ({ q, answers: {} }));
+          for (const qc of e.questions) {
+            for (const a of answerers) {
+              if (!qc.answers[a.label]) qc.answers[a.label] = await hostAnswer(a, e, qc.q);
+            }
+          }
+        } catch (err) {
+          console.error(`  ${e.id}: ${(err as Error).message}`);
+        }
+        process.stdout.write(`\r  ${++done}/${live.length} puzzles`);
+      });
+    }
+    const dir = args.out ?? path.dirname(args.review);
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, 'review-run.json'), JSON.stringify(run, null, 2));
+    await writeFile(path.join(dir, 'review.html'), renderReviewHtml(run));
+    if (args.feedback) {
+      const feedback = JSON.parse(await readFile(args.feedback, 'utf-8')) as ReviewFeedback;
+      await writeFile(path.join(dir, 'review.md'), renderReviewMarkdown(run, feedback));
+      console.log(renderReviewMarkdown(run, feedback).split('\n## ')[0]);
+    }
+    console.log(`\nWrote ${dir}/review.html${args.feedback ? ' and review.md' : ''}`);
     return;
   }
 

@@ -78,6 +78,33 @@ src/
     └── utils.ts          # Utility functions
 ```
 
+## AI Models
+
+Each job picks its own model from environment variables, so you can swap models without code changes. A value looks like `provider:model`.
+
+| Variable | Job | Example |
+|---|---|---|
+| `AI_GENERATE_MODEL` | Writes puzzles (free play and the nightly candidates) | `anthropic:claude-opus-5-5` |
+| `AI_JUDGE_MODEL` | Scores the nightly candidates and picks the best | `deepseek:deepseek-v4-pro` |
+| `AI_CHECK_MODEL` | Answers players' yes/no questions and grades guesses | `deepseek:deepseek-flash` |
+
+A job without its own variable uses `AI_MODEL`, and then `zai:$ZAI_MODEL` (default `glm-4-plus`). With none of these set, the app behaves exactly as before.
+
+Keys, set only as environment variables:
+
+| Provider | Variables |
+|---|---|
+| `anthropic` | `ANTHROPIC_API_KEY` |
+| `deepseek` | `DEEPSEEK_API_KEY`, optional `DEEPSEEK_BASE_URL` |
+| `zai` | `ZAI_BASE_URL` + `ZAI_API_KEY`, or `.z-ai-config` |
+| `openai` | `OPENAI_API_KEY`, plus `OPENAI_BASE_URL` for any other OpenAI-compatible host |
+
+Optional tuning per job: `AI_GENERATE_EFFORT` (and `_JUDGE_`, `_CHECK_`) sets Claude's effort (`low` to `max`; defaults are high, medium and low). `AI_CHECK_OPTIONS` takes JSON that is merged into OpenAI-compatible requests, for example `{"thinking":{"type":"disabled"}}` if DeepSeek thinks by default and is slow to answer.
+
+Set `PUZZLE_TOKEN_SECRET` to any long random string. It seals puzzle solutions so they never reach the browser. Without it, the app falls back to an API key, and changing that key ends puzzles in progress.
+
+Before switching models in production, try them in the prompt lab (`scripts/puzzle-lab/README.md`), including the review page that compares host answers with yours.
+
 ## API Rate Limits
 
 The Z.ai API has the following rate limits:
