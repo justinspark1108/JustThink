@@ -6,6 +6,7 @@
 import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { THEMES, generateBestPuzzle, type PuzzleTheme } from '@/lib/puzzle-gen';
+import { isTwistType, type Difficulty, type Tone, type TwistType } from '@/lib/puzzle-prompts';
 
 export const DAILY_TIMEZONE = process.env.DAILY_TIMEZONE || 'America/New_York';
 /** Date of puzzle #1. Earlier dates are never served. */
@@ -49,6 +50,29 @@ export function themeForDate(key: string): PuzzleTheme {
   return THEMES[i];
 }
 
+// NYT-style difficulty through the week: easy early, hardest at the end.
+const WEEKDAY_DIFFICULTY: Difficulty[] = [
+  'medium', // Sunday
+  'easy',   // Monday
+  'easy',   // Tuesday
+  'medium', // Wednesday
+  'medium', // Thursday
+  'hard',   // Friday
+  'hard',   // Saturday
+];
+
+export function difficultyForDate(key: string): Difficulty {
+  return WEEKDAY_DIFFICULTY[new Date(`${key}T12:00:00Z`).getUTCDay()];
+}
+
+/** Sundays get a warm story for a change, unless it's a dark horror day. */
+export function toneForDate(key: string, theme: PuzzleTheme): Tone | undefined {
+  return new Date(`${key}T12:00:00Z`).getUTCDay() === 0 && theme !== 'dark horror' ? 'warm' : undefined;
+}
+
+/** How many days a twist type must rest before it's used again. */
+const TWIST_TYPE_REST_DAYS = 7;
+
 /** A date players may open: between launch and today, inclusive. */
 export function isPlayableDate(key: string, today = todayKey()): boolean {
   return isDateKey(key) && key >= DAILY_LAUNCH_DATE && key <= today;
@@ -69,15 +93,24 @@ export async function getOrCreateDailyPuzzle(key: string) {
 
   // Steer away from recent puzzles so consecutive days feel different.
   const recent = await db.dailyPuzzle.findMany({
+    where: { date: { lt: key } },
     orderBy: { date: 'desc' },
     take: 14,
-    select: { scenario: true },
+    select: { scenario: true, twistType: true },
   });
+  const avoidTwistTypes = [...new Set(recent
+    .slice(0, TWIST_TYPE_REST_DAYS)
+    .map(r => r.twistType)
+    .filter((t): t is TwistType => isTwistType(t) && t !== 'other'))];
 
   const theme = themeForDate(key);
+  const difficulty = difficultyForDate(key);
   const { chosen, candidates } = await generateBestPuzzle(theme, {
     count: 3,
     avoid: recent.map(r => r.scenario),
+    difficulty,
+    tone: toneForDate(key, theme),
+    avoidTwistTypes,
   });
 
   try {
@@ -86,6 +119,8 @@ export async function getOrCreateDailyPuzzle(key: string) {
         date: key,
         number: puzzleNumber(key),
         theme,
+        difficulty,
+        twistType: chosen.twistType ?? null,
         scenario: chosen.scenario,
         solution: chosen.solution,
         judgeScore: chosen.score,

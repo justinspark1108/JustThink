@@ -9,6 +9,7 @@ export interface LabEntry {
   promptVersion: string;
   theme: string;
   seed?: string;
+  difficulty?: string;
   generator: string;
   puzzle: LabPuzzle;
   metrics: Metrics;
@@ -127,7 +128,7 @@ export function renderHtml(run: LabRun): string {
     const j = e.judge;
     const chips = j ? DIMS.filter(d => j.scores[d]).map(d => `<span class="chip s${j.scores[d]}" title="${esc(DIMENSIONS[d])}">${d} ${j.scores[d]}</span>`).join('') : '';
     return `<div class="card" data-id="${esc(e.id)}" data-version="${esc(e.promptVersion)}">
-      <div class="head"><span class="score">${j ? j.overall : '–'}</span>${j?.fatal ? '<span class="fatal">fatal</span>' : ''}<span class="meta">${e.metrics.scenarioWords} words${e.seed ? ` · ${esc(e.seed)}` : ''}</span></div>
+      <div class="head"><span class="score">${j ? j.overall : '–'}</span>${j?.fatal ? '<span class="fatal">fatal</span>' : ''}<span class="meta">${e.difficulty ? `${esc(e.difficulty)} · ` : ''}${e.puzzle.twistType ? `${esc(e.puzzle.twistType)} · ` : ''}${e.metrics.scenarioWords} words${e.seed ? ` · ${esc(e.seed)}` : ''}</span></div>
       <p class="scenario">${esc(e.puzzle.scenario)}</p>
       <details><summary>Reveal</summary>
         ${e.puzzle.twist ? `<p class="twist">${esc(e.puzzle.twist)}</p>` : ''}

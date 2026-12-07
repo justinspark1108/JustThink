@@ -75,6 +75,7 @@ export async function GET(request: NextRequest) {
         date: puzzle.date,
         number: puzzle.number,
         theme: puzzle.theme,
+        difficulty: puzzle.difficulty,
         scenario: puzzle.scenario,
         token,
       },

@@ -8,13 +8,50 @@
 export const THEMES = ['crime', 'dark horror', 'logic'] as const;
 export type PuzzleTheme = (typeof THEMES)[number];
 
+export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number];
+
+export const TONES = ['dark', 'warm', 'funny'] as const;
+export type Tone = (typeof TONES)[number];
+
+// The shape of the "aha". Each puzzle is labelled with one, so the daily can
+// space similar ones apart (Justin: "found what they lost" and "someone stole
+// something" kept coming back).
+export const TWIST_TYPES = {
+  'recovered-lost': 'someone finds or gets back something they lost or had stolen',
+  'theft-plan': 'someone is stealing, or setting up to steal, something',
+  'hidden-intruder': 'someone is secretly in the home, or secretly watching',
+  'hidden-identity': "someone's job, role or relationship explains it",
+  'not-human': 'the patient, victim or actor is an animal or an object',
+  signal: 'a strange action is really a message or signal',
+  mistake: 'an error or mix-up: the wrong item, person or place',
+  'reversed-meaning': 'what looks like bad news is good, or the reverse, because of context',
+  test: 'it was a test, experiment, rehearsal or practice',
+  protection: 'a strange act is really protecting someone',
+  timing: 'when it happened is the key',
+  'cover-up': 'someone is hiding what they did',
+  other: 'none of the above',
+} as const;
+export type TwistType = keyof typeof TWIST_TYPES;
+
+export function isTwistType(value: unknown): value is TwistType {
+  return typeof value === 'string' && value in TWIST_TYPES;
+}
+
+export interface PromptOptions {
+  difficulty?: Difficulty;
+  tone?: Tone;
+  /** Twist types used recently; the model should pick a different one. */
+  avoidTwistTypes?: TwistType[];
+}
+
 export interface PromptVersion {
   id: string;
   /** One line on what changed, shown in lab reports. */
   summary: string;
-  system(theme: PuzzleTheme, avoid: string[]): string;
+  system(theme: PuzzleTheme, avoid: string[], opts?: PromptOptions): string;
   /** `seed` nudges candidates apart (a setting or a kind of person); versions may ignore it. */
-  user(theme: PuzzleTheme, seed?: string): string;
+  user(theme: PuzzleTheme, seed?: string, opts?: PromptOptions): string;
 }
 
 function avoidBlock(avoid: string[]): string {
@@ -216,8 +253,82 @@ Return ONLY valid JSON, no markdown fences, no explanation, with the fields in t
 };
 
 // ---------------------------------------------------------------------------
+// v5: after Justin's review of v4 (Dec 7). Layers helped ("more complicated
+// which is better"), but:
+// - Wants difficulty levels like the NYT: simple ones sometimes, hard ones too.
+// - Similar twist shapes kept repeating ("found what they lost"); the puzzle
+//   should feel novel and similar ones should be spaced far apart.
+// - Plausibility: a surgeon wouldn't cut off the wrong leg without a detail
+//   that explains it; a mail boat is too obscure ("like an obscure Wordle word").
+// - A warm story now and then is a welcome break from the dark ones.
 
-export const PROMPT_VERSIONS: Record<string, PromptVersion> = { v1, v2, v3, v4 };
+// v4's list plus the pattern Justin flagged in v4.
+const OVERUSED_V5 = [
+  ...OVERUSED,
+  'someone is delighted because they tracked down something they lost or had stolen',
+];
+
+const DIFFICULTY_GUIDE: Record<Difficulty, string> = {
+  easy: 'EASY: about 8-12 questions. One central twist and at most one supporting fact. A quick, clean click.',
+  medium: 'MEDIUM: about 15-20 questions. One central twist and one or two supporting facts.',
+  hard: 'HARD: about 20-30 questions. One central twist and two supporting facts that depend on each other, with a turning point mid-game. Still tellable in four short sentences.',
+};
+
+const TONE_GUIDE: Record<Tone, string> = {
+  dark: 'Tone: dark or unsettling.',
+  warm: 'Tone: warm. A kind or touching story, a break from the dark ones; still a real puzzle.',
+  funny: 'Tone: funny. The reveal should make people laugh.',
+};
+
+const v5: PromptVersion = {
+  id: 'v5',
+  summary: 'v4 + difficulty levels, a labelled twist type to space out repeats, common-knowledge and plausibility checks, optional warm/funny tone.',
+  system: (theme, avoid, opts = {}) => {
+    const difficulty = opts.difficulty ?? 'medium';
+    const avoidTypes = opts.avoidTwistTypes?.length
+      ? `\n- Recent puzzles already used these twist types; choose a different one: ${opts.avoidTwistTypes.join(', ')}.`
+      : '';
+    return `You write the puzzle for a daily brain-teaser game, played by two people solving together: the same exercise every day (work out what story fits this strange scenario), with a different feel each day.
+
+Lateral thinking puzzles (also called "situation puzzles"): players see a short, strange scenario and ask yes/no questions until they can tell the whole story behind it.
+
+The best ones are small stories. One central twist unlocks everything, and any supporting facts follow from it, each explaining a detail of the scenario. When the player has the full story they say "Ohhh, of course!", and they feel clever, not cheated.
+
+THEME: ${SHARED_THEMES[theme]}
+${DIFFICULTY_GUIDE[difficulty]}
+${opts.tone ? TONE_GUIDE[opts.tone] : ''}
+
+TWIST TYPES (label your puzzle with one; aim for the less common ones):
+${Object.entries(TWIST_TYPES).map(([k, v]) => `- ${k}: ${v}`).join('\n')}
+
+HOW TO WRITE ONE
+1. Brainstorm three different stories with three different twist types. Keep the one that feels most novel, the one a player has not heard before.
+2. Write the scenario: one or two sentences, every word literally true, each detail a thread that leads to a fact. Make it sound strange, impossible or alarming.
+3. Common-knowledge check: every fact must be something an average adult already knows exists. No obscure jobs, rules, services or systems. Solving it should feel like "I could have got that", never "how was I supposed to know that?"
+4. Plausibility check: everything must be something that really happens. People act sensibly given what they know. If the story needs someone to make an unlikely mistake (a surgeon removing the wrong leg), the scenario must include the detail that explains how it happened, or pick another idea.
+5. Probability check: once the full story is known, it must be clearly the MOST likely explanation of every detail, with no leap of faith.
+6. Two-player check: two people talking it through should be able to solve it fairly, with each good question narrowing things down.
+7. Rival check: write the two answers a player would guess first. If one also explains every detail, add a detail that rules it out. If the central twist is the first thing anyone would guess, the puzzle is too easy for anything but EASY.
+
+LIMITS
+- Scenario: 1-2 sentences, at most 40 words. Every detail must matter. No names, no dates, no decoration.
+- Twist: the central twist in at most 15 words.
+- Solution: the full story in at most 4 short sentences, each fact following from the last.
+- No schemes involving several outsiders, no legal or technical procedure.
+- No lies: the scenario may mislead by what it leaves out, never by stating something false.
+- Not a version of a famous puzzle. In particular, none of these: ${CLASSICS.join('; ')}.
+- Avoid these overused idea families unless nothing else fits: ${OVERUSED_V5.join('; ')}.${avoidTypes}${avoidBlock(avoid)}
+
+Return ONLY valid JSON, no markdown fences, no explanation, with the fields in this order:
+{"ideas": ["three one-line stories, each with its twist type"], "twistType": "one of the twist types above", "difficulty": "${difficulty}", "twist": "the central twist, at most 15 words", "facts": ["supporting facts"], "firstGuesses": ["two likely guesses, each ruled out"], "scenario": "...", "solution": "..."}`;
+  },
+  user: (theme, seed, opts = {}) =>
+    `Create one ${opts.difficulty ?? 'medium'} ${theme} lateral thinking puzzle${seed ? `. For variety, consider a setting like ${seed}, but drop it if a better idea comes from elsewhere` : ''}. Return ONLY the JSON object.`,
+};
+
+// ---------------------------------------------------------------------------
+
+export const PROMPT_VERSIONS: Record<string, PromptVersion> = { v1, v2, v3, v4, v5 };
 
 export const DEFAULT_PROMPT_VERSION = 'v3';
 

@@ -5,7 +5,7 @@
 import { mkdir, readFile, writeFile } from 'fs/promises';
 import path from 'path';
 import { parseArgs } from 'util';
-import { THEMES, PROMPT_VERSIONS, pickSeeds, type PuzzleTheme } from '../../src/lib/puzzle-prompts';
+import { THEMES, PROMPT_VERSIONS, DIFFICULTIES, pickSeeds, type Difficulty, type PuzzleTheme } from '../../src/lib/puzzle-prompts';
 import { parsePuzzle } from '../../src/lib/puzzle-gen';
 import { createClient, type ModelClient } from './providers';
 import { judgePuzzle, metrics, normaliseJudgement, simulateSolve } from './rubric';
@@ -22,7 +22,8 @@ const HELP = `Usage:
 Options:
   --prompts      comma-separated prompt versions (default: all)          [${Object.keys(PROMPT_VERSIONS).join(', ')}]
   --themes       comma-separated themes (default: all)                   [${THEMES.join(', ')}]
-  --n            puzzles per prompt per theme (default 4)
+  --n            puzzles per prompt per theme (per difficulty, if given) (default 4)
+  --difficulty   comma-separated difficulties for prompts that support them (v5+): easy, medium, hard
   --gen          generator model, provider:model (default zai:$ZAI_MODEL or glm-4-plus)
   --judge        judge model (default: same as --gen). A different model from --gen is more honest.
   --solver       also make this model play each puzzle with yes/no questions (host = judge model)
@@ -43,6 +44,7 @@ const { values: args } = parseArgs({
     prompts: { type: 'string' },
     themes: { type: 'string' },
     n: { type: 'string', default: '4' },
+    difficulty: { type: 'string' },
     gen: { type: 'string' },
     judge: { type: 'string' },
     solver: { type: 'string' },
@@ -108,7 +110,7 @@ async function scoreEntries(entries: LabEntry[], judge: ModelClient | null, solv
   await pool(entries, concurrency, async e => {
     if (e.error) return;
     try {
-      if (judge && (!e.judge || args.rejudge)) e.judge = { ...(await judgePuzzle(judge, e.theme, e.puzzle)), by: judge.label };
+      if (judge && (!e.judge || args.rejudge)) e.judge = { ...(await judgePuzzle(judge, e.theme, e.puzzle, e.difficulty)), by: judge.label };
       if (solver && judge && !e.solve) e.solve = { ...(await simulateSolve(solver, judge, e.puzzle)), by: solver.label };
     } catch (err) {
       console.error(`  ${e.id}: scoring failed: ${(err as Error).message}`);
@@ -222,21 +224,24 @@ async function main() {
   };
 
   // Every version gets the same seeds per theme, so the comparison is fair.
-  const jobs = versions.flatMap(v => themes.flatMap((theme, t) =>
-    pickSeeds(n, t * 5).map((seed, k) => ({ v, theme, seed, k }))));
+  const difficulties: (Difficulty | undefined)[] = args.difficulty ? list(args.difficulty, DIFFICULTIES, 'difficulty') : [undefined];
+  const jobs = versions.flatMap(v => themes.flatMap((theme, t) => difficulties.flatMap((difficulty, d) =>
+    pickSeeds(n, t * 5 + d * 3).map((seed, k) => ({ v, theme, seed, k, difficulty })))));
 
   console.log(`Generating ${jobs.length} puzzles with ${generator.label}...`);
   let done = 0;
-  await pool(jobs, concurrency, async ({ v, theme, seed, k }) => {
+  await pool(jobs, concurrency, async ({ v, theme, seed, k, difficulty }) => {
     const prompt = PROMPT_VERSIONS[v];
-    const id = `${v}-${theme.replace(/\s+/g, '-')}-${k + 1}`;
+    const id = `${v}-${theme.replace(/\s+/g, '-')}${difficulty ? `-${difficulty}` : ''}-${k + 1}`;
+    const base = { id, promptVersion: v, theme, seed, difficulty, generator: generator.label };
     try {
-      const reply = await generator.complete({ system: prompt.system(theme, []), user: prompt.user(theme, seed), temperature: 0.95, maxTokens: 2000 });
+      const opts = { difficulty };
+      const reply = await generator.complete({ system: prompt.system(theme, [], opts), user: prompt.user(theme, seed, opts), temperature: 0.95, maxTokens: 4000 });
       const puzzle = parsePuzzle(reply);
       if (!puzzle) throw new Error(`unparseable reply: ${reply.slice(0, 120)}`);
-      run.entries.push({ id, promptVersion: v, theme, seed, generator: generator.label, puzzle, metrics: metrics(puzzle) });
+      run.entries.push({ ...base, puzzle, metrics: metrics(puzzle) });
     } catch (err) {
-      run.entries.push({ id, promptVersion: v, theme, seed, generator: generator.label, puzzle: { scenario: '', solution: '' }, metrics: metrics({ scenario: '', solution: '' }), error: (err as Error).message });
+      run.entries.push({ ...base, puzzle: { scenario: '', solution: '' }, metrics: metrics({ scenario: '', solution: '' }), error: (err as Error).message });
     }
     process.stdout.write(`\r  generated ${++done}/${jobs.length}`);
   });

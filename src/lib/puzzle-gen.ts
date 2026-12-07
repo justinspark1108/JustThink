@@ -5,7 +5,10 @@
 // scores them for fairness, consistency and "aha", and the best one wins.
 
 import { chatCompletion, extractJson } from '@/lib/ai';
-import { THEMES, type PuzzleTheme, getPromptVersion, pickSeeds } from '@/lib/puzzle-prompts';
+import {
+  THEMES, type PuzzleTheme, type PromptOptions, type TwistType, type Difficulty,
+  getPromptVersion, pickSeeds, isTwistType,
+} from '@/lib/puzzle-prompts';
 
 export { THEMES, type PuzzleTheme };
 
@@ -18,6 +21,8 @@ export interface GeneratedPuzzle {
   solution: string;
   /** The hidden fact in one line, when the prompt version asks for it. */
   twist?: string;
+  /** The shape of the aha (v5+), used to space similar puzzles apart. */
+  twistType?: TwistType;
 }
 
 export class GenerationError extends Error {
@@ -39,19 +44,22 @@ export function parsePuzzle(content: string, reasoning = ''): GeneratedPuzzle | 
   const solution = typeof parsed?.solution === 'string' ? parsed.solution.trim() : '';
   const twist = typeof parsed?.twist === 'string' ? parsed.twist.trim() : '';
   if (!scenario || !solution) return null;
-  return twist ? { scenario, solution, twist } : { scenario, solution };
+  const puzzle: GeneratedPuzzle = { scenario, solution };
+  if (twist) puzzle.twist = twist;
+  if (isTwistType(parsed?.twistType)) puzzle.twistType = parsed.twistType;
+  return puzzle;
 }
 
 /** Generate one puzzle. Throws GenerationError on failure. */
 export async function generatePuzzle(
   theme: PuzzleTheme,
-  opts: { temperature?: number; avoid?: string[]; seed?: string } = {}
+  opts: { temperature?: number; avoid?: string[]; seed?: string } & PromptOptions = {}
 ): Promise<GeneratedPuzzle> {
   const prompt = getPromptVersion();
   const result = await chatCompletion({
     role: 'generate',
-    system: prompt.system(theme, opts.avoid ?? []),
-    user: prompt.user(theme, opts.seed),
+    system: prompt.system(theme, opts.avoid ?? [], opts),
+    user: prompt.user(theme, opts.seed, opts),
     temperature: opts.temperature ?? 0.8,
     maxTokens: 2000,
     // Room for a thinking model writing at high effort.
@@ -80,7 +88,8 @@ Score each candidate from 0 to 100 on:
 - CONSISTENCY: every statement in the scenario is literally true given the solution. No cheats or lies.
 - FAIRNESS: a thoughtful player can reach the solution with yes/no questions (about 15-30). The solution is the single best explanation, not one of many.
 - AHA: one central twist makes every detail click; any other facts follow from it. Penalise leaps of faith, schemes by outsiders, legal procedure and unguessable backstory.
-- DEPTH: it takes a real game to solve; the first obvious guess is not the answer.
+- DEPTH: it takes a real game to solve; the first obvious guess is not the answer. Fits the target difficulty if one is given.
+- PLAUSIBILITY: every fact is common knowledge and something that really happens; nobody makes an unlikely mistake without a detail that explains it.
 - ORIGINALITY: not a retelling of a well-known classic lateral thinking puzzle.
 - CLARITY: the scenario is short, clear and intriguing.
 
@@ -89,8 +98,8 @@ Set "fatalFlaw" to true if the scenario contradicts the solution, the solution i
 Return ONLY valid JSON, no markdown fences:
 {"evaluations": [{"index": 0, "score": 0-100, "fatalFlaw": false, "notes": "one or two sentences"}]}`;
 
-async function judgeCandidates(candidates: GeneratedPuzzle[]): Promise<JudgedCandidate[]> {
-  const listing = candidates
+async function judgeCandidates(candidates: GeneratedPuzzle[], difficulty?: Difficulty): Promise<JudgedCandidate[]> {
+  const listing = (difficulty ? `Target difficulty: ${difficulty}. Prefer the candidate that fits it.\n\n` : '') + candidates
     .map((c, i) => `CANDIDATE ${i}\nScenario: ${c.scenario}\nSolution: ${c.solution}`)
     .join('\n\n');
 
@@ -138,7 +147,7 @@ export interface BestPuzzle {
  */
 export async function generateBestPuzzle(
   theme: PuzzleTheme,
-  opts: { count?: number; avoid?: string[] } = {}
+  opts: { count?: number; avoid?: string[] } & PromptOptions = {}
 ): Promise<BestPuzzle> {
   const count = opts.count ?? 3;
   // A different setting per candidate, so the judge gets real alternatives.
@@ -147,7 +156,7 @@ export async function generateBestPuzzle(
     // Stagger the starts: the Z.ai API allows about 2 requests per second.
     Array.from({ length: count }, (_, i) =>
       new Promise(resolve => setTimeout(resolve, i * 700))
-        .then(() => generatePuzzle(theme, { temperature: 0.95, avoid: opts.avoid, seed: seeds[i] })))
+        .then(() => generatePuzzle(theme, { ...opts, temperature: 0.95, seed: seeds[i] })))
   );
   const generated = settled
     .filter((r): r is PromiseFulfilledResult<GeneratedPuzzle> => r.status === 'fulfilled')
@@ -158,11 +167,14 @@ export async function generateBestPuzzle(
   }
 
   const judged = generated.length > 1
-    ? await judgeCandidates(generated)
+    ? await judgeCandidates(generated, opts.difficulty)
     : generated.map(c => ({ ...c, score: null, fatalFlaw: false, notes: '' }));
 
+  // Repeating a recent twist type counts against a candidate, after fatal flaws.
+  const repeats = (c: JudgedCandidate) => (c.twistType && opts.avoidTwistTypes?.includes(c.twistType) ? 1 : 0);
   const ranked = [...judged].sort((a, b) => {
     if (a.fatalFlaw !== b.fatalFlaw) return a.fatalFlaw ? 1 : -1;
+    if (repeats(a) !== repeats(b)) return repeats(a) - repeats(b);
     return (b.score ?? -1) - (a.score ?? -1);
   });
 

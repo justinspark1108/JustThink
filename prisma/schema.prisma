@@ -20,6 +20,10 @@ model DailyPuzzle {
   /// Sequential puzzle number shown to players (#1, #2, ...).
   number     Int      @unique
   theme      String
+  /// easy | medium | hard, set by weekday (see difficultyForDate).
+  difficulty String?
+  /// The shape of the aha (see TWIST_TYPES), used to space similar puzzles apart.
+  twistType  String?
   scenario   String
   /// Never sent to the browser except after a solve or give-up.
   solution   String

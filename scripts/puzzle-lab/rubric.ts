@@ -8,6 +8,7 @@ export interface LabPuzzle {
   scenario: string;
   solution: string;
   twist?: string;
+  twistType?: string;
 }
 
 export const DIMENSIONS = {
@@ -50,7 +51,8 @@ depth - Does it take a real game to solve?
   5: about 15-25 good questions, with a turning point along the way. 3: solved in under 10 questions. 1: the first obvious guess is the answer.
 fairness - Could a thoughtful player reach it in about 20 yes/no questions?
   5: natural questions lead there, and it is clearly the best explanation. 3: reachable but needs a lucky guess, or another answer fits nearly as well. 1: arbitrary, needs specialist knowledge, or the scenario states something false.
-originality - 5: fresh. 3: a familiar trope with a new angle. 1: a retelling of a famous puzzle.
+originality - 5: fresh. 3: a familiar trope with a new angle, or a common twist shape (finding a lost thing, a hidden intruder). 1: a retelling of a famous puzzle.
+Also penalise in coherence or fairness: anything an average adult wouldn't know exists, and people making unlikely mistakes the scenario doesn't explain.
 brevity - 5: one or two sentences, every detail matters. 3: some padding. 1: long or cluttered.
 
 Also report:
@@ -63,8 +65,8 @@ Also report:
 Return ONLY JSON, no fences:
 {"scores": {"coherence": 1, "click": 1, "depth": 1, "fairness": 1, "originality": 1, "brevity": 1}, "hiddenFacts": 1, "twist": "...", "classicMatch": null, "flaws": [], "verdict": "..."}`;
 
-export function judgeUserMessage(theme: string, p: LabPuzzle): string {
-  return `Theme: ${theme}\nScenario (shown to players): ${p.scenario}\nSolution (hidden): ${p.solution}`;
+export function judgeUserMessage(theme: string, p: LabPuzzle, difficulty?: string): string {
+  return `Theme: ${theme}${difficulty ? `\nTarget difficulty: ${difficulty} (score depth against this target: an easy puzzle that clicks fast is doing its job)` : ''}\nScenario (shown to players): ${p.scenario}\nSolution (hidden): ${p.solution}`;
 }
 
 export function normaliseJudgement(raw: Record<string, unknown> | null): Judgement | null {
@@ -96,9 +98,9 @@ export function overallScore(scores: Record<Dimension, number>): number {
   return Math.round(total);
 }
 
-export async function judgePuzzle(judge: ModelClient, theme: string, p: LabPuzzle): Promise<Judgement> {
+export async function judgePuzzle(judge: ModelClient, theme: string, p: LabPuzzle, difficulty?: string): Promise<Judgement> {
   for (let attempt = 0; attempt < 2; attempt++) {
-    const reply = await judge.complete({ system: JUDGE_SYSTEM, user: judgeUserMessage(theme, p), temperature: 0.1, maxTokens: 1500 });
+    const reply = await judge.complete({ system: JUDGE_SYSTEM, user: judgeUserMessage(theme, p, difficulty), temperature: 0.1, maxTokens: 1500 });
     const j = normaliseJudgement(extractJson(reply));
     if (j) return j;
   }

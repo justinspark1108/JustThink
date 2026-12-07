@@ -107,7 +107,7 @@ export function renderReviewHtml(run: LabRun): string {
 
   const card = (e: LabEntry) => `
 <article class="p" data-id="${esc(e.id)}">
-  <header><span class="tag">${esc(e.theme)}</span><span class="id">${esc(e.id)}</span>${e.judge ? `<span class="id">judge ${e.judge.overall}/100</span>` : ''}</header>
+  <header><span class="tag">${esc(e.theme)}</span>${e.difficulty ? `<span class="tag lvl">${esc(e.difficulty)}</span>` : ''}${e.puzzle.twistType ? `<span class="id">${esc(e.puzzle.twistType)}</span>` : ''}<span class="id">${esc(e.id)}</span>${e.judge ? `<span class="id">judge ${e.judge.overall}/100</span>` : ''}</header>
   <p class="scn">${esc(e.puzzle.scenario)}</p>
   <div class="sol">${e.puzzle.twist ? `<b>${esc(e.puzzle.twist)}</b> ` : ''}${esc(e.puzzle.solution)}</div>
   <div class="row">
@@ -136,7 +136,7 @@ h1{font-size:30px;line-height:1.1;margin:0 0 6px}
 .bar button{margin-left:auto;min-height:40px;padding:0 16px;border:0;border-radius:8px;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
 .p{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:16px 0}
 .p header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--mute)}
-.tag{background:var(--acc);color:#fff;border-radius:4px;padding:1px 8px;text-transform:capitalize}
+.tag{background:var(--acc);color:#fff;border-radius:4px;padding:1px 8px;text-transform:capitalize}.tag.lvl{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .scn{font-size:19px;line-height:1.4;margin:10px 0}
 .sol{border-left:3px solid var(--acc);padding:4px 0 4px 12px;color:var(--ink);margin:0 0 12px}
 .row{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:10px}

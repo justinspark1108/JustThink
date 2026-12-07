@@ -31,6 +31,7 @@ type Theme = 'crime' | 'dark horror' | 'logic';
 interface DailyPuzzle extends GamePuzzle {
   date: string;
   number: number;
+  difficulty?: 'easy' | 'medium' | 'hard' | null;
 }
 
 interface ArchiveEntry {
@@ -285,7 +286,12 @@ export default function Home() {
                     <CalendarDays className="h-5 w-5 text-primary" />
                     Today&apos;s puzzle {daily && <span className="text-muted-foreground font-normal">#{daily.number}</span>}
                   </span>
-                  {daily && <Badge variant="outline" className="capitalize">{daily.theme}</Badge>}
+                  {daily && (
+                    <span className="flex items-center gap-1.5">
+                      {daily.difficulty && <Badge variant="secondary" className="capitalize">{daily.difficulty}</Badge>}
+                      <Badge variant="outline" className="capitalize">{daily.theme}</Badge>
+                    </span>
+                  )}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
