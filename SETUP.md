@@ -88,6 +88,8 @@ Each job picks its own model from environment variables, so you can swap models 
 | `AI_JUDGE_MODEL` | Scores the nightly candidates and picks the best | `deepseek:deepseek-v4-pro` |
 | `AI_CHECK_MODEL` | Answers players' yes/no questions and grades guesses | `deepseek:deepseek-flash` |
 
+Recommended for answering players, measured in the prompt lab review: `AI_CHECK_MODEL=deepseek:deepseek-flash` with `AI_CHECK_OPTIONS={"thinking":{"type":"disabled"}}`. It agreed with a human host on 47 of 54 answers (Opus: 45), and with thinking left on it sometimes ran out of tokens before answering.
+
 A job without its own variable uses `AI_MODEL`, and then `zai:$ZAI_MODEL` (default `glm-4-plus`). With none of these set, the app behaves exactly as before.
 
 Keys, set only as environment variables:
