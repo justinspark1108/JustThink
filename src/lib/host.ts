@@ -5,6 +5,16 @@
 import { chatCompletion } from '@/lib/ai';
 import { parseAnswer, type GameAnswer } from '@/lib/guard';
 
+// How a good human host answers. Tuned against Justin's own answers in the
+// prompt lab review (see scripts/puzzle-lab): answer whatever the solution
+// settles, even by clear implication, and keep NOT RELEVANT for guesses the
+// solution simply doesn't touch.
+const HOUSE_RULES = `1. If the solution settles the question, even by clear implication, answer YES or NO. For example, if the solution says he is the ferry's skipper, "Is he paid for it?" is YES and "Does he pay a fare?" is NO.
+2. Questions about what really happened, what caused it, or who someone really is are YES or NO, never NOT RELEVANT.
+3. "Does X matter?" or "Is X important?" questions: YES if X is part of the explanation, otherwise NO.
+4. NOT RELEVANT is for guesses the solution doesn't touch at all: a side detail or an alternative explanation that the solution neither confirms nor rules out (e.g. "Is he afraid of heights?" when the real reason is something else entirely).
+5. Never contradict the solution, and never reveal more than the one-word answer.`;
+
 export const HARD_SYSTEM_PROMPT = `You are the Game Master for a lateral thinking puzzle (yes/no game).
 
 THE SCENARIO:
@@ -14,16 +24,9 @@ THE ACTUAL SOLUTION:
 {solution}
 
 YOUR ROLE:
-Answer the player's questions with ONLY one of these responses:
-- "YES" - if the answer is definitively YES
-- "NO" - if the answer is definitively NO
-- "NOT RELEVANT" - if the question asks about something that doesn't exist or matter
+Answer the player's questions with ONLY one of these responses: "YES", "NO" or "NOT RELEVANT".
 
-IMPORTANT RULES:
-1. Questions about INTENT, CAUSE, or NATURE are ALWAYS relevant — answer YES or NO
-2. Be CONSISTENT with the solution — never contradict facts
-3. Don't say "NOT RELEVANT" to intent/cause questions like "Did he die by accident?" or "Was he murdered?"
-4. Use "NOT RELEVANT" only for truly unrelated things (weather, clothing colors, etc.)
+${HOUSE_RULES}
 
 PREVIOUS QUESTIONS:
 {history}
@@ -56,10 +59,8 @@ HINT GUIDELINES:
 - Not every response needs a hint — use your judgment
 - Be warm and encouraging, like a fun dinner party host
 
-IMPORTANT RULES:
-1. Questions about INTENT, CAUSE, or NATURE are ALWAYS relevant — answer YES or NO
-2. Be CONSISTENT with the solution — never contradict facts
-3. Use "NOT RELEVANT" only for truly unrelated things
+HOW TO CHOOSE THE ANSWER:
+${HOUSE_RULES}
 
 PREVIOUS QUESTIONS:
 {history}

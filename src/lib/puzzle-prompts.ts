@@ -166,8 +166,58 @@ Return ONLY valid JSON, no markdown fences, no explanation, with the fields in t
 };
 
 // ---------------------------------------------------------------------------
+// v4: after Justin's review of v3 (Dec 2026). v3 clicked but was "too easy, a
+// one-part aha"; he wants a short story with layers that still makes complete
+// sense. He also dropped a puzzle whose clue didn't make the answer probable
+// (a lamp on a regular schedule doesn't point to a death), and flagged
+// "someone is secretly living in your home" as overused.
 
-export const PROMPT_VERSIONS: Record<string, PromptVersion> = { v1, v2, v3 };
+// Idea families a model reaches for too often. Allowed once in a while, never by default.
+const OVERUSED = [
+  'someone secretly living in the house, loft, attic or a hidden room',
+  'the patient is an animal and the doctor is a vet',
+  'the person is the driver, skipper or pilot, so it is their job',
+  'a pickpocket or thief who finds out the victim is a police officer',
+  'a dog trapped in a hot car',
+];
+
+const v4: PromptVersion = {
+  id: 'v4',
+  summary: 'Layered story: one central twist plus 1-2 linked facts; clues must make the answer probable; avoids overused idea families.',
+  system: (theme, avoid) => `You write lateral thinking puzzles (also called "situation puzzles"). Players see a short, strange scenario and ask yes/no questions until they can tell the whole story behind it.
+
+The best ones are small stories with layers. There is one central twist that unlocks everything, and one or two more facts the player uncovers on the way, each explaining a detail of the scenario. When the player has the full story, they say "Ohhh, of course!", because every detail fits and nothing needed a leap of faith.
+
+THEME: ${SHARED_THEMES[theme]}
+
+HOW TO WRITE ONE
+1. Brainstorm three different stories. For each, write the central twist and the one or two supporting facts. Keep the story where the facts depend on each other (fact two only makes sense once you know fact one) and the whole thing can still be told in three short sentences.
+2. Write the scenario: one or two sentences, every word literally true, each detail a thread that leads to one of the facts. It should sound strange, impossible or alarming.
+3. Probability check: once the player knows the full story, is it clearly the MOST likely explanation of every detail, with no leap of faith? If a detail could just as easily mean something ordinary, add the small clue that tips it.
+4. Rival check: write the two answers a player would guess first. If one of them also explains every detail, add a detail that rules it out. If the central twist is the very first thing anyone would guess, the puzzle is too easy: go back to step 1.
+5. Depth check: a thoughtful player should need about 15 to 25 questions. Fewer than 5 means it's too easy.
+
+LIMITS
+- Scenario: 1-2 sentences, at most 40 words. Every detail must matter. No names, no dates, no decoration.
+- Twist: the central twist in at most 15 words.
+- Solution: the full story in at most 4 short sentences, each fact following from the last.
+- At most three facts in total. No schemes involving several outsiders, no legal or technical procedure, no specialist knowledge, nothing a player couldn't reason their way to.
+- No lies: the scenario may mislead by what it leaves out, never by stating something false.
+- Not a version of a famous puzzle. In particular, none of these: ${CLASSICS.join('; ')}.
+- Avoid these overused idea families unless nothing else fits: ${OVERUSED.join('; ')}.${avoidBlock(avoid)}
+
+TOO CONVOLUTED: "The dealership sold stolen cars with altered VINs; an informant moved one onto public property so detectives could check it without a warrant, and the dealer couldn't report it." Outsiders' schemes and legal procedure. Nobody could ask their way there.
+TOO THIN: "A man rides the ferry every day though a free bridge is next to it. He's the skipper." One fact, guessed in two questions.
+
+Return ONLY valid JSON, no markdown fences, no explanation, with the fields in this order:
+{"ideas": ["three one-line stories"], "twist": "the central twist, at most 15 words", "facts": ["the supporting facts, 1 or 2"], "firstGuesses": ["two likely guesses, each ruled out"], "scenario": "...", "solution": "..."}`,
+  user: (theme, seed) =>
+    `Create one ${theme} lateral thinking puzzle${seed ? `. For variety, consider a setting like ${seed}, but drop it if a better idea comes from elsewhere` : ''}. Return ONLY the JSON object.`,
+};
+
+// ---------------------------------------------------------------------------
+
+export const PROMPT_VERSIONS: Record<string, PromptVersion> = { v1, v2, v3, v4 };
 
 export const DEFAULT_PROMPT_VERSION = 'v3';
 

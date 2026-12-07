@@ -35,7 +35,7 @@ interface VersionSummary {
   count: number;
   overall: number | null;
   dims: Record<Dimension, number | null>;
-  oneFact: number | null; // share with hiddenFacts === 1
+  oneFact: number | null; // share with 2-3 hidden facts (rubric 2's target)
   fatal: number;
   scenarioWords: number | null;
   solutionWords: number | null;
@@ -43,7 +43,9 @@ interface VersionSummary {
   human: number | null;
 }
 
-function avg(values: number[]): number | null {
+function avg(raw: (number | undefined)[]): number | null {
+  // Older runs were scored on an earlier rubric and lack newer dimensions.
+  const values = raw.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 }
 
@@ -59,7 +61,7 @@ export function summarise(run: LabRun): VersionSummary[] {
       count: es.length,
       overall: avg(judged.map(j => j.overall)),
       dims,
-      oneFact: judged.length ? judged.filter(j => j.hiddenFacts === 1).length / judged.length : null,
+      oneFact: judged.length ? judged.filter(j => j.hiddenFacts >= 2 && j.hiddenFacts <= 3).length / judged.length : null,
       fatal: judged.filter(j => j.fatal).length,
       scenarioWords: avg(es.map(e => e.metrics.scenarioWords)),
       solutionWords: avg(es.map(e => e.metrics.solutionWords)),
@@ -77,7 +79,7 @@ export function renderMarkdown(run: LabRun): string {
   const lines: string[] = [];
   lines.push(`# Puzzle prompt lab: ${run.id}`, '');
   if (run.note) lines.push(run.note, '');
-  lines.push('| Prompt | Puzzles | Overall /100 | ' + DIMS.map(d => `${d} /5`).join(' | ') + ' | One hidden fact | Fatal | Scenario words | Solution words | Solver | Your rating |');
+  lines.push('| Prompt | Puzzles | Overall /100 | ' + DIMS.map(d => `${d} /5`).join(' | ') + ' | 2-3 facts | Fatal | Scenario words | Solution words | Solver | Your rating |');
   lines.push('|' + Array(3 + DIMS.length + 6).fill('---').join('|') + '|');
   for (const r of rows) {
     lines.push(`| ${r.version} | ${r.count} | ${fmt(r.overall, 0)} | ${DIMS.map(d => fmt(r.dims[d])).join(' | ')} | ${pct(r.oneFact)} | ${r.fatal} | ${fmt(r.scenarioWords, 0)} | ${fmt(r.solutionWords, 0)} | ${r.solved} | ${fmt(r.human)} |`);
@@ -94,7 +96,7 @@ export function renderMarkdown(run: LabRun): string {
       for (const e of es) {
         if (e.error) { lines.push(`- _failed: ${e.error}_`, ''); continue; }
         const j = e.judge;
-        lines.push(`**${e.id}**${j ? ` · ${j.overall}/100 · ${DIMS.map(d => `${d[0].toUpperCase()}${j.scores[d]}`).join(' ')}${j.fatal ? ' · FATAL' : ''}` : ''} · ${e.metrics.scenarioWords} words`);
+        lines.push(`**${e.id}**${j ? ` · ${j.overall}/100 · ${DIMS.filter(d => j.scores[d]).map(d => `${d[0].toUpperCase()}${j.scores[d]}`).join(' ')}${j.fatal ? ' · FATAL' : ''}` : ''} · ${e.metrics.scenarioWords} words`);
         lines.push('', `> ${e.puzzle.scenario}`, '');
         if (e.puzzle.twist) lines.push(`Twist: ${e.puzzle.twist}`, '');
         lines.push(`Solution: ${e.puzzle.solution}`, '');
@@ -115,7 +117,7 @@ export function renderHtml(run: LabRun): string {
   const versions = run.promptVersions.map(v => v.id);
   const themes = [...new Set(run.entries.map(e => e.theme))];
 
-  const summary = `<table class="summary"><thead><tr><th>Prompt</th><th>Overall</th>${DIMS.map(d => `<th title="${esc(DIMENSIONS[d])}">${d}</th>`).join('')}<th>One fact</th><th>Fatal</th><th>Scenario words</th><th>Solver</th></tr></thead><tbody>${rows
+  const summary = `<table class="summary"><thead><tr><th>Prompt</th><th>Overall</th>${DIMS.map(d => `<th title="${esc(DIMENSIONS[d])}">${d}</th>`).join('')}<th>2-3 facts</th><th>Fatal</th><th>Scenario words</th><th>Solver</th></tr></thead><tbody>${rows
     .map(r => `<tr><td><b>${esc(r.version)}</b></td><td class="big">${fmt(r.overall, 0)}</td>${DIMS.map(d => `<td>${fmt(r.dims[d])}</td>`).join('')}<td>${pct(r.oneFact)}</td><td>${r.fatal}</td><td>${fmt(r.scenarioWords, 0)}</td><td>${r.solved}</td></tr>`)
     .join('')}</tbody></table>
     <ul class="versions">${run.promptVersions.map(v => `<li><b>${esc(v.id)}</b>: ${esc(v.summary)}</li>`).join('')}</ul>`;
@@ -123,7 +125,7 @@ export function renderHtml(run: LabRun): string {
   const card = (e: LabEntry) => {
     if (e.error) return `<div class="card failed">Generation failed: ${esc(e.error)}</div>`;
     const j = e.judge;
-    const chips = j ? DIMS.map(d => `<span class="chip s${j.scores[d]}" title="${esc(DIMENSIONS[d])}">${d} ${j.scores[d]}</span>`).join('') : '';
+    const chips = j ? DIMS.filter(d => j.scores[d]).map(d => `<span class="chip s${j.scores[d]}" title="${esc(DIMENSIONS[d])}">${d} ${j.scores[d]}</span>`).join('') : '';
     return `<div class="card" data-id="${esc(e.id)}" data-version="${esc(e.promptVersion)}">
       <div class="head"><span class="score">${j ? j.overall : '–'}</span>${j?.fatal ? '<span class="fatal">fatal</span>' : ''}<span class="meta">${e.metrics.scenarioWords} words${e.seed ? ` · ${esc(e.seed)}` : ''}</span></div>
       <p class="scenario">${esc(e.puzzle.scenario)}</p>

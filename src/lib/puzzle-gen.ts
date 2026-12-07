@@ -79,7 +79,8 @@ const JUDGE_PROMPT = `You are a strict editor for a daily lateral thinking puzzl
 Score each candidate from 0 to 100 on:
 - CONSISTENCY: every statement in the scenario is literally true given the solution. No cheats or lies.
 - FAIRNESS: a thoughtful player can reach the solution with yes/no questions (about 15-30). The solution is the single best explanation, not one of many.
-- AHA: the solution is ONE hidden fact that makes every detail click at once. Penalise chains of events, schemes, legal procedure and backstory.
+- AHA: one central twist makes every detail click; any other facts follow from it. Penalise leaps of faith, schemes by outsiders, legal procedure and unguessable backstory.
+- DEPTH: it takes a real game to solve; the first obvious guess is not the answer.
 - ORIGINALITY: not a retelling of a well-known classic lateral thinking puzzle.
 - CLARITY: the scenario is short, clear and intriguing.
 

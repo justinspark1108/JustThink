@@ -11,16 +11,19 @@ export interface LabPuzzle {
 }
 
 export const DIMENSIONS = {
-  simplicity: 'One hidden fact, sayable in one breath',
+  coherence: 'One central twist; any other facts follow from it; no leaps',
   click: 'Surprising, and every detail snaps into place on reveal',
+  depth: 'Takes a real game to solve, not two questions',
   fairness: 'Reachable with yes/no questions, no specialist knowledge, no lies',
   originality: 'Not a known classic',
   brevity: 'Short scenario, nothing decorative',
 } as const;
 export type Dimension = keyof typeof DIMENSIONS;
 
-// Weights for the 0-100 overall score. Simplicity and click are what "aha" means here.
-const WEIGHTS: Record<Dimension, number> = { simplicity: 30, click: 25, fairness: 20, originality: 15, brevity: 10 };
+// Weights for the 0-100 overall score. Rubric 2 (after Justin's review of v3):
+// "simple" became "coherent", and depth was added, because one-fact puzzles
+// clicked but were too easy.
+const WEIGHTS: Record<Dimension, number> = { coherence: 25, click: 25, depth: 15, fairness: 20, originality: 10, brevity: 5 };
 
 export interface Judgement {
   scores: Record<Dimension, number>; // 1-5 each
@@ -33,30 +36,32 @@ export interface Judgement {
   fatal: boolean;
 }
 
-export const JUDGE_SYSTEM = `You are a tough editor for a daily lateral thinking puzzle game. Players see the scenario and ask yes/no questions until they find the hidden solution. The best puzzles have ONE hidden fact that makes the player say "Ohhh, of course!" the instant they hear it.
+export const JUDGE_SYSTEM = `You are a tough editor for a daily lateral thinking puzzle game. Players see the scenario and ask yes/no questions until they find the hidden solution. The best puzzles are small stories with one central twist that makes the player say "Ohhh, of course!", where every detail fits once the story is known.
 
 Score the puzzle from 1 to 5 on each dimension. Use the whole scale; 3 is ordinary, 5 is rare.
 
-simplicity - Is the solution ONE everyday fact, sayable in one breath (about 12 words)?
-  5: a single fact anyone knows, e.g. "he had hiccups".
-  3: one main fact plus a supporting detail the player must also find.
-  1: a chain of events, a plan or scheme, legal or technical procedure, or backstory.
+coherence - Is there one central twist, with any other facts following from it, and no leap of faith?
+  5: one twist plus at most two facts that depend on it; told in three sentences; once known, it is clearly the most likely explanation.
+  3: holds together but has a loose end, or one fact that is a stretch.
+  1: a chain of unrelated events, schemes by outsiders, legal or technical procedure, or a leap the clues don't support.
 click - Is the twist surprising, yet the moment the player hears it does every detail make sense with no further explanation?
   5: unexpected and instantly satisfying. 3: makes sense but is predictable, or needs a moment's thought. 1: needs a paragraph of explanation, or leaves details unexplained.
+depth - Does it take a real game to solve?
+  5: about 15-25 good questions, with a turning point along the way. 3: solved in under 10 questions. 1: the first obvious guess is the answer.
 fairness - Could a thoughtful player reach it in about 20 yes/no questions?
   5: natural questions lead there, and it is clearly the best explanation. 3: reachable but needs a lucky guess, or another answer fits nearly as well. 1: arbitrary, needs specialist knowledge, or the scenario states something false.
 originality - 5: fresh. 3: a familiar trope with a new angle. 1: a retelling of a famous puzzle.
 brevity - 5: one or two sentences, every detail matters. 3: some padding. 1: long or cluttered.
 
 Also report:
-- hiddenFacts: how many separate facts a player must discover to give the full solution (1 is ideal).
-- twist: the hidden fact in your own words, at most 15 words.
+- hiddenFacts: how many separate facts a player must discover to tell the full story (2 or 3 is the target; more than 3 is too many).
+- twist: the central twist in your own words, at most 15 words.
 - classicMatch: the famous puzzle it copies, or null.
 - flaws: up to 3 short, specific problems (empty if none).
 - verdict: one sentence a puzzle editor would write.
 
 Return ONLY JSON, no fences:
-{"scores": {"simplicity": 1, "click": 1, "fairness": 1, "originality": 1, "brevity": 1}, "hiddenFacts": 1, "twist": "...", "classicMatch": null, "flaws": [], "verdict": "..."}`;
+{"scores": {"coherence": 1, "click": 1, "depth": 1, "fairness": 1, "originality": 1, "brevity": 1}, "hiddenFacts": 1, "twist": "...", "classicMatch": null, "flaws": [], "verdict": "..."}`;
 
 export function judgeUserMessage(theme: string, p: LabPuzzle): string {
   return `Theme: ${theme}\nScenario (shown to players): ${p.scenario}\nSolution (hidden): ${p.solution}`;

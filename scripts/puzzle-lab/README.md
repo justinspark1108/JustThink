@@ -43,13 +43,14 @@ The judge scores each puzzle from 1 to 5 on:
 
 | Dimension | Weight | Question |
 |---|---|---|
-| simplicity | 30 | Is the solution one everyday fact, sayable in one breath? |
-| click | 25 | Is the twist surprising, and does every detail make sense the moment you hear it? |
-| fairness | 20 | Can a player reach it with about 20 yes/no questions, with no rival answer that fits as well? |
-| originality | 15 | Is it free of famous classics? |
-| brevity | 10 | Is the scenario short, with every detail mattering? |
+| coherence | 25 | One central twist, other facts follow from it, no leap of faith? |
+| click | 25 | Is the twist surprising, and does every detail make sense once the story is known? |
+| depth | 15 | Does it take a real game (15-25 questions), not two questions? |
+| fairness | 20 | Can a player reach it with yes/no questions, with no rival answer that fits as well? |
+| originality | 10 | Free of famous classics and overused idea families? |
+| brevity | 5 | Is the scenario short, with every detail mattering? |
 
-These roll up into a 0 to 100 overall score. The judge also counts hidden facts (1 is the target), restates the twist, and flags any classic it copies (that's fatal). Word counts come straight from the text, so they can't be inflated. With `--solver`, the report also shows how many puzzles a model actually cracked, and in how many questions.
+These roll up into a 0 to 100 overall score. The judge also counts hidden facts (2 or 3 is the target), restates the twist, and flags any classic it copies (that's fatal). Word counts come straight from the text, so they can't be inflated. With `--solver`, the report also shows how many puzzles a model actually cracked, and in how many questions.
 
 ## Changing the prompt
 
