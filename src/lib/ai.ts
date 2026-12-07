@@ -22,7 +22,8 @@
 // Per-role tuning, optional:
 //   AI_<ROLE>_EFFORT   Claude effort: low | medium | high | xhigh | max
 //   AI_<ROLE>_OPTIONS  JSON merged into OpenAI-compatible request bodies,
-//                      e.g. AI_CHECK_OPTIONS={"thinking":{"type":"disabled"}}
+//                      e.g. AI_CHECK_OPTIONS={"thinking":{"type":"disabled"}} so a
+//                      thinking model answers players straight away
 
 import { getAIConfig } from '@/lib/config';
 
@@ -42,7 +43,13 @@ export interface ChatOptions {
 }
 
 export type ChatResult =
-  | { ok: true; content: string; reasoning: string }
+  | {
+      ok: true;
+      content: string;
+      reasoning: string;
+      /** True when the model hit max_tokens, e.g. a thinking model that ran out before answering. */
+      truncated: boolean;
+    }
   | { ok: false; status: number; error: string };
 
 // Claude effort per role when AI_<ROLE>_EFFORT is not set: think hard when writing,
@@ -162,11 +169,13 @@ async function openAICompatibleChat(
     }
 
     const json = JSON.parse(raw);
-    const message = json.choices?.[0]?.message || {};
+    const choice = json.choices?.[0] || {};
+    const message = choice.message || {};
     return {
       ok: true,
       content: typeof message.content === 'string' ? message.content : '',
       reasoning: typeof message.reasoning_content === 'string' ? message.reasoning_content : '',
+      truncated: choice.finish_reason === 'length',
     };
   } catch (error) {
     const aborted = error instanceof Error && error.name === 'AbortError';
@@ -212,7 +221,7 @@ async function anthropicChat(model: string, opts: ChatOptions, tuning: Tuning): 
     const content = response.content
       .map(block => (block.type === 'text' ? block.text : ''))
       .join('');
-    return { ok: true, content, reasoning: '' };
+    return { ok: true, content, reasoning: '', truncated: response.stop_reason === 'max_tokens' };
   } catch (error) {
     const { default: AnthropicErrors } = await import('@anthropic-ai/sdk');
     if (error instanceof AnthropicErrors.RateLimitError) {

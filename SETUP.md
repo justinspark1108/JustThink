@@ -99,7 +99,7 @@ Keys, set only as environment variables:
 | `zai` | `ZAI_BASE_URL` + `ZAI_API_KEY`, or `.z-ai-config` |
 | `openai` | `OPENAI_API_KEY`, plus `OPENAI_BASE_URL` for any other OpenAI-compatible host |
 
-Optional tuning per job: `AI_GENERATE_EFFORT` (and `_JUDGE_`, `_CHECK_`) sets Claude's effort (`low` to `max`; defaults are high, medium and low). `AI_CHECK_OPTIONS` takes JSON that is merged into OpenAI-compatible requests, for example `{"thinking":{"type":"disabled"}}` if DeepSeek thinks by default and is slow to answer.
+Optional tuning per job: `AI_GENERATE_EFFORT` (and `_JUDGE_`, `_CHECK_`) sets Claude's effort (`low` to `max`; defaults are high, medium and low). `AI_CHECK_OPTIONS` takes JSON that is merged into OpenAI-compatible requests. If the host model thinks before answering (DeepSeek may), set `{"thinking":{"type":"disabled"}}` so players get fast answers; an empty reply is reported as an error rather than counted as "not relevant".
 
 Set `PUZZLE_TOKEN_SECRET` to any long random string. It seals puzzle solutions so they never reach the browser. Without it, the app falls back to an API key, and changing that key ends puzzles in progress.
 

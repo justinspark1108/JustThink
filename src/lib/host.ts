@@ -12,7 +12,7 @@ import { parseAnswer, type GameAnswer } from '@/lib/guard';
 const HOUSE_RULES = `1. If the solution settles the question, even by clear implication, answer YES or NO. For example, if the solution says he is the ferry's skipper, "Is he paid for it?" is YES and "Does he pay a fare?" is NO.
 2. Questions about what really happened, what caused it, or who someone really is are YES or NO, never NOT RELEVANT.
 3. "Does X matter?" or "Is X important?" questions: YES if X is part of the explanation, otherwise NO.
-4. NOT RELEVANT is for guesses the solution doesn't touch at all: a side detail or an alternative explanation that the solution neither confirms nor rules out (e.g. "Is he afraid of heights?" when the real reason is something else entirely).
+4. Default to YES or NO. Say NOT RELEVANT only when neither YES nor NO is true given the solution: a side detail it never mentions, or an alternative explanation it doesn't address (e.g. "Is he afraid of heights?" when the real reason is something else entirely). Direct questions about the facts of the story ("Was the wallet empty?", "Is he injured?") always get YES or NO.
 5. Never contradict the solution, and never reveal more than the one-word answer.`;
 
 export const HARD_SYSTEM_PROMPT = `You are the Game Master for a lateral thinking puzzle (yes/no game).
@@ -97,12 +97,18 @@ export async function answerQuestion(input: {
     system: hostSystemPrompt(input.mode, input.scenario, input.solution, input.history),
     user: input.question,
     temperature: 0.1,
-    maxTokens: isEasy ? 200 : 50,
+    // Headroom so a model that thinks briefly isn't cut off before it answers.
+    maxTokens: isEasy ? 600 : 300,
     timeoutMs: isEasy ? 20_000 : 15_000,
   });
   if (!result.ok) return result;
 
   let raw = result.content.trim();
+  // An empty reply must not become a silent NOT RELEVANT: report it instead.
+  if (!raw) {
+    console.error(`Host model gave no answer${result.truncated ? ' (ran out of tokens, probably while thinking; see AI_CHECK_OPTIONS)' : ''}.`);
+    return { ok: false, status: 502, error: 'The AI host gave no answer.' };
+  }
   if (isEasy) {
     raw = raw.replace(/^```(?:json)?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
     const jsonMatch = raw.match(/\{[\s\S]*\}/);

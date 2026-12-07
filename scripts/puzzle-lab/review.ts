@@ -48,7 +48,8 @@ export async function hostAnswer(host: ModelClient, e: LabEntry, q: string): Pro
     system: hostSystemPrompt('hard', e.puzzle.scenario, e.puzzle.solution, []),
     user: q,
     temperature: 0.1,
-    maxTokens: 50,
+    maxTokens: 300, // same headroom as the app's host
+    answerOnly: true,
   });
   return parseAnswer(reply);
 }

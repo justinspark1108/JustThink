@@ -16,7 +16,8 @@ export interface CallOptions {
 
 export interface ModelClient {
   label: string;
-  complete(opts: CallOptions): Promise<string>;
+  /** Returns the reply text. With `answerOnly`, never falls back to the model's reasoning. */
+  complete(opts: CallOptions & { answerOnly?: boolean }): Promise<string>;
 }
 
 export function createClient(spec: string): ModelClient {
@@ -24,12 +25,20 @@ export function createClient(spec: string): ModelClient {
     throw new Error(`Model "${spec}" must look like provider:model, with provider one of ${PROVIDERS.join(', ')}.`);
   }
   const effort = process.env.LAB_CLAUDE_EFFORT || 'high';
+  // LAB_OPTIONS: JSON merged into OpenAI-compatible requests, e.g. {"thinking":{"type":"disabled"}}
+  let extraBody: Record<string, unknown> | undefined;
+  if (process.env.LAB_OPTIONS) extraBody = JSON.parse(process.env.LAB_OPTIONS);
   return {
     label: spec,
     async complete(opts) {
       for (let attempt = 0; ; attempt++) {
-        const result = await chatWithModel(spec, { ...opts, timeoutMs: 180_000 }, { effort });
-        if (result.ok) return result.content || result.reasoning;
+        const result = await chatWithModel(spec, { ...opts, timeoutMs: 180_000 }, { effort, extraBody });
+        if (result.ok) {
+          if (opts.answerOnly && !result.content.trim()) {
+            throw new Error(`${spec} gave no answer${result.truncated ? ' (hit max_tokens, probably while thinking; try LAB_OPTIONS=\'{"thinking":{"type":"disabled"}}\')' : ''}`);
+          }
+          return result.content || result.reasoning;
+        }
         if ((result.status === 429 || result.status === 502) && attempt < 3) {
           await new Promise(resolve => setTimeout(resolve, 2000 * (attempt + 1)));
           continue;
