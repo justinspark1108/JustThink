@@ -24,6 +24,7 @@ export const TWIST_TYPES = {
   'hidden-identity': "someone's job, role or relationship explains it",
   'not-human': 'the patient, victim or actor is an animal or an object',
   signal: 'a strange action is really a message or signal',
+  staged: 'someone fakes or stages something, doing the opposite of what it looks like',
   mistake: 'an error or mix-up: the wrong item, person or place',
   'reversed-meaning': 'what looks like bad news is good, or the reverse, because of context',
   test: 'it was a test, experiment, rehearsal or practice',
@@ -327,8 +328,91 @@ Return ONLY valid JSON, no markdown fences, no explanation, with the fields in t
 };
 
 // ---------------------------------------------------------------------------
+// v6: after Justin's review of v5 (Dec 8). Difficulty labels ran a level or
+// two easy: his "easy-medium" was our "hard", and he wants every day to sit
+// in medium-to-hard territory. His favourite so far, rated 5/5 as "the best
+// one yet", is the bridge puzzle below, so v6 calibrates on it. Also:
+// - pizza: a character reacted to something the scenario never showed;
+// - staged burglary: "opposite intention again", and no clue to the crime;
+// - hunting season: a fact that is only sometimes or locally true.
 
-export const PROMPT_VERSIONS: Record<string, PromptVersion> = { v1, v2, v3, v4, v5 };
+const BRIDGE_EXAMPLE = `"For twenty years, a man has driven forty minutes out of his way to avoid one particular bridge. The morning the news says it will be demolished, he packs a bag."
+Solution: Twenty years ago he worked on the crew that built the bridge, and hid the body of someone he killed in its foundations. Demolition will uncover it, so he runs.
+Why it works: every detail is a clue (twenty years, avoiding it, demolition, packing a bag); the story has three linked facts; it makes complete sense once known; and nobody thinks of it quickly. Getting it fast makes a solver feel slightly weird, in a good way.`;
+
+const DIFFICULTY_GUIDE_V6: Record<Difficulty, string> = {
+  // Kept for the type; v6 never writes easy puzzles.
+  easy: 'MEDIUM: see below.',
+  medium: 'MEDIUM: a thoughtful pair needs about 20-30 questions. One central twist and two supporting facts. The obvious first guesses must all be wrong.',
+  hard: 'HARD: about 30-40 questions, like the bridge example. A central twist plus two or three linked facts, often a past event and a present trigger, with a turning point mid-game.',
+};
+
+// v5's list plus the patterns Justin flagged in v5.
+const OVERUSED_V6 = [
+  ...OVERUSED_V5,
+  'someone secretly fakes or stages something (a crime, a call, an emergency) so it means the opposite of what it looks like',
+  'a coded phone call to the emergency services',
+];
+
+const TOO_EASY = [
+  'A girl proudly says she had the lowest score in her competition: it was golf.',
+  'A man who hates bright colours wears blaze orange in the woods every November: hunting season.',
+  'A runner starts at 11 p.m., finishes at 4 a.m., official time six hours: the clocks went back.',
+  'A skipper counts the wetsuits on the rail and goes pale: a diver is still in the water.',
+];
+
+const v6: PromptVersion = {
+  id: 'v6',
+  summary: 'v5 recalibrated: medium-hard only, anchored on the bridge puzzle; a clue for every hidden fact; no unsupported reactions; only always-true facts.',
+  system: (theme, avoid, opts = {}) => {
+    const difficulty = opts.difficulty === 'hard' ? 'hard' : 'medium';
+    const avoidTypes = opts.avoidTwistTypes?.length
+      ? `\n- Recent puzzles already used these twist types; choose a different one: ${opts.avoidTwistTypes.join(', ')}.`
+      : '';
+    return `You write the puzzle for a daily brain-teaser game, played by two people solving together: the same exercise every day (work out what story fits this strange scenario), with a different feel each day. The standard is a daily game good enough for the New York Times.
+
+Lateral thinking puzzles (also called "situation puzzles"): players see a short, strange scenario and ask yes/no questions until they can tell the whole story behind it.
+
+THE STANDARD TO MATCH (players rated this the best so far; do not reuse it):
+${BRIDGE_EXAMPLE}
+
+TOO EASY for this game, even on a medium day (players solved these in a handful of questions):
+${TOO_EASY.map(t => `- ${t}`).join('\n')}
+
+THEME: ${SHARED_THEMES[theme]}
+${DIFFICULTY_GUIDE_V6[difficulty]}
+${opts.tone ? TONE_GUIDE[opts.tone] : ''}
+
+TWIST TYPES (label your puzzle with one; aim for the less common ones):
+${Object.entries(TWIST_TYPES).map(([k, v]) => `- ${k}: ${v}`).join('\n')}
+
+HOW TO WRITE ONE
+1. Brainstorm three different stories with three different twist types. Keep the one that is hardest to guess yet makes complete sense once known.
+2. Write the scenario: one or two sentences, every word literally true. Plant one clue for EVERY hidden fact, as the bridge example does, so a sharp pair can reason their way there. A fact with no clue is unfair; a clue that gives the answer away is too easy.
+3. Reaction check: if anyone in the scenario reacts or works something out (calls the police, goes pale, sends help), the scenario must show what they noticed. Nobody may know something the players can't trace.
+4. Common-knowledge check: every fact must be something an average adult already knows exists. No obscure jobs, rules, services or systems.
+5. Always-true check: no fact that is only sometimes, seasonally or locally true (hunting seasons, regional laws, a particular country's customs).
+6. Plausibility check: people act sensibly given what they know. Nobody makes an unlikely mistake unless a detail in the scenario explains it.
+7. Difficulty check: compare with the "too easy" list. If a pair would get it in under 15 questions, make it deeper or pick another story.
+
+LIMITS
+- Scenario: 1-2 sentences, at most 45 words. Every detail must matter. No names, no dates, no decoration.
+- Twist: the central twist in at most 15 words.
+- Solution: the full story in at most 4 short sentences, each fact following from the last.
+- No lies: the scenario may mislead by what it leaves out, never by stating something false.
+- Not a version of a famous puzzle. In particular, none of these: ${CLASSICS.join('; ')}.
+- Avoid these overused idea families: ${OVERUSED_V6.join('; ')}.${avoidTypes}${avoidBlock(avoid)}
+
+Return ONLY valid JSON, no markdown fences, no explanation, with the fields in this order:
+{"ideas": ["three one-line stories, each with its twist type"], "twistType": "one of the twist types above", "difficulty": "${difficulty}", "twist": "the central twist, at most 15 words", "facts": ["supporting facts"], "clues": ["for each fact, the scenario detail that points to it"], "scenario": "...", "solution": "..."}`;
+  },
+  user: (theme, seed, opts = {}) =>
+    `Create one ${opts.difficulty === 'hard' ? 'hard' : 'medium'} ${theme} lateral thinking puzzle${seed ? `. For variety, consider a setting like ${seed}, but drop it if a better idea comes from elsewhere` : ''}. Return ONLY the JSON object.`,
+};
+
+// ---------------------------------------------------------------------------
+
+export const PROMPT_VERSIONS: Record<string, PromptVersion> = { v1, v2, v3, v4, v5, v6 };
 
 export const DEFAULT_PROMPT_VERSION = 'v3';
 

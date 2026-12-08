@@ -50,13 +50,14 @@ export function themeForDate(key: string): PuzzleTheme {
   return THEMES[i];
 }
 
-// NYT-style difficulty through the week: easy early, hardest at the end.
+// Difficulty through the week, NYT-style, but always medium-to-hard (Justin:
+// "we want to stay in medium to hard territory"): hard at the end of the week.
 const WEEKDAY_DIFFICULTY: Difficulty[] = [
   'medium', // Sunday
-  'easy',   // Monday
-  'easy',   // Tuesday
+  'medium', // Monday
+  'medium', // Tuesday
   'medium', // Wednesday
-  'medium', // Thursday
+  'hard',   // Thursday
   'hard',   // Friday
   'hard',   // Saturday
 ];
