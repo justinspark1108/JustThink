@@ -459,6 +459,7 @@ ${TOO_EASY.map(t => `- ${t}`).join('\n')}
 NOT HARD (fine as a medium now and then, but a pure reasoning or bookkeeping puzzle is never a hard): ${NOT_HARD.join(' ')}
 
 THEME: ${SHARED_THEMES[theme]}
+Players see only the genre ("${theme}") as a hint before they start, never a subject or difficulty. The puzzle must clearly belong to that genre, and knowing the genre must not point to the twist.
 ${DIFFICULTY_GUIDE_V7[difficulty]}
 ${opts.tone ? TONE_GUIDE[opts.tone] : ''}
 

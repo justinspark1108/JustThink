@@ -50,8 +50,9 @@ export function themeForDate(key: string): PuzzleTheme {
   return THEMES[i];
 }
 
-// Difficulty through the week, NYT-style, but always medium-to-hard (Justin:
-// "we want to stay in medium to hard territory"): hard at the end of the week.
+// Difficulty is internal only: players see just the genre (Justin, Dec 10:
+// no levels, a genre hint instead). Always medium-to-hard, harder at the end
+// of the week. Logic days stay medium: reasoning puzzles are never "hard".
 const WEEKDAY_DIFFICULTY: Difficulty[] = [
   'medium', // Sunday
   'medium', // Monday
@@ -62,7 +63,8 @@ const WEEKDAY_DIFFICULTY: Difficulty[] = [
   'hard',   // Saturday
 ];
 
-export function difficultyForDate(key: string): Difficulty {
+export function difficultyForDate(key: string, theme?: PuzzleTheme): Difficulty {
+  if (theme === 'logic') return 'medium';
   return WEEKDAY_DIFFICULTY[new Date(`${key}T12:00:00Z`).getUTCDay()];
 }
 
@@ -105,7 +107,7 @@ export async function getOrCreateDailyPuzzle(key: string) {
     .filter((t): t is TwistType => isTwistType(t) && t !== 'other'))];
 
   const theme = themeForDate(key);
-  const difficulty = difficultyForDate(key);
+  const difficulty = difficultyForDate(key, theme);
   const { chosen, candidates } = await generateBestPuzzle(theme, {
     count: 3,
     avoid: recent.map(r => r.scenario),

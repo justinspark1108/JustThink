@@ -2,20 +2,12 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { PuzzleGame, type GamePuzzle, type GameFinish } from '@/components/game/puzzle-game';
 import { ShareCard } from '@/components/game/share-card';
-import { Brain, Sparkles, Loader2, AlertTriangle, Lightbulb, CalendarDays, Flame, CheckCircle2, Flag, PlayCircle } from 'lucide-react';
+import { Brain, Loader2, AlertTriangle, CalendarDays, Flame, CheckCircle2, Flag, PlayCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   currentStreak,
@@ -25,8 +17,6 @@ import {
   type DailyResult,
   type GameMode,
 } from '@/lib/daily-client';
-
-type Theme = 'crime' | 'dark horror' | 'logic';
 
 interface DailyPuzzle extends GamePuzzle {
   date: string;
@@ -51,8 +41,8 @@ function formatDate(key: string) {
 }
 
 export default function Home() {
-  const [gameMode, setGameMode] = useState<GameMode>('hard');
-  const [theme, setTheme] = useState<Theme>('crime');
+  // One puzzle, one way to play: pure yes/no, like everyone else today.
+  const gameMode: GameMode = 'hard';
   const [active, setActive] = useState<Active | null>(null);
   const [loadingLabel, setLoadingLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -130,28 +120,6 @@ export default function Home() {
         setActive({ kind: 'daily', puzzle: data.puzzle });
       } else {
         setError(data.error || "Couldn't load that puzzle.");
-      }
-    } catch {
-      setError('Connection error. Please try again.');
-    } finally {
-      setLoadingLabel(null);
-    }
-  };
-
-  const generateFreePlay = async () => {
-    setError(null);
-    setLoadingLabel('Generating your puzzle...');
-    try {
-      const response = await fetch('/api/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ theme }),
-      });
-      const data = await response.json();
-      if (data.success) {
-        setActive({ kind: 'free', puzzle: data.puzzle });
-      } else {
-        setError(data.error || 'Failed to generate puzzle. Please try again.');
       }
     } catch {
       setError('Connection error. Please try again.');
@@ -256,28 +224,6 @@ export default function Home() {
               </p>
             </div>
 
-            {/* Game mode */}
-            <div className="w-full max-w-md space-y-2">
-              <Label>Game Mode</Label>
-              <div className="grid grid-cols-2 gap-3">
-                {(['easy', 'hard'] as const).map(m => (
-                  <Button
-                    key={m}
-                    type="button"
-                    variant={gameMode === m ? 'default' : 'outline'}
-                    className={cn('w-full justify-center gap-2 h-auto py-3', gameMode === m && 'border-2 border-primary')}
-                    onClick={() => setGameMode(m)}
-                  >
-                    {m === 'easy' ? <Lightbulb className="h-4 w-4" /> : <Brain className="h-4 w-4" />}
-                    <div className="text-left">
-                      <div className="font-semibold text-sm">{m === 'easy' ? 'Easy' : 'Hard'}</div>
-                      <div className="text-xs opacity-70">{m === 'easy' ? 'Hints included' : 'Pure yes/no'}</div>
-                    </div>
-                  </Button>
-                ))}
-              </div>
-            </div>
-
             {/* Today's puzzle */}
             <Card className="w-full max-w-md border-2 border-primary/30">
               <CardHeader className="pb-2">
@@ -288,8 +234,7 @@ export default function Home() {
                   </span>
                   {daily && (
                     <span className="flex items-center gap-1.5">
-                      {daily.difficulty && <Badge variant="secondary" className="capitalize">{daily.difficulty}</Badge>}
-                      <Badge variant="outline" className="capitalize">{daily.theme}</Badge>
+                      <Badge variant="outline" className="capitalize" title="Today's genre">{daily.theme}</Badge>
                     </span>
                   )}
                 </CardTitle>
@@ -354,31 +299,6 @@ export default function Home() {
               </Card>
             )}
 
-            {/* Free play */}
-            <Card className="w-full max-w-md">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Free play</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <p className="text-sm text-muted-foreground">Want more? Generate a fresh puzzle any time.</p>
-                <div className="flex gap-2">
-                  <Select value={theme} onValueChange={(v) => setTheme(v as Theme)}>
-                    <SelectTrigger id="theme" className="flex-1" aria-label="Theme">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="crime">Crime</SelectItem>
-                      <SelectItem value="dark horror">Dark Horror</SelectItem>
-                      <SelectItem value="logic">Logic</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Button onClick={generateFreePlay} variant="outline">
-                    <Sparkles className="mr-2 h-4 w-4" />
-                    Generate
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
           </div>
         )}
       </main>

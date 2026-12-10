@@ -17,7 +17,12 @@ export interface QuestionCheck {
 export interface ReviewFeedback {
   [entryId: string]: {
     verdict?: 'keep' | 'fix' | 'drop';
+    /** Old reviews (rounds 1-5): aha from 1 to 5. */
     rating?: number;
+    /** From round 6: would this ship as today's JustThink? Only blind-wife quality passes. */
+    ship?: 'yes' | 'no';
+    /** Does the genre hint fit without giving the twist away? */
+    genreHint?: 'fits' | 'gives-away' | 'wrong-genre';
     comment?: string;
     /** Your answer per question index. */
     answers?: Record<string, string>;
@@ -83,7 +88,7 @@ export function renderReviewMarkdown(run: LabRun, feedback: ReviewFeedback): str
   }
   for (const e of run.entries.filter(x => !x.error)) {
     const f = feedback[e.id] ?? {};
-    lines.push(`## ${e.id}${f.verdict ? ` · ${f.verdict.toUpperCase()}` : ''}${f.rating ? ` · ${f.rating}/5` : ''}`, '', `> ${e.puzzle.scenario}`, '', `Solution: ${e.puzzle.solution}`, '');
+    lines.push(`## ${e.id}${f.verdict ? ` · ${f.verdict.toUpperCase()}` : ''}${f.ship ? ` · ship: ${f.ship}` : ''}${f.genreHint ? ` · genre hint: ${f.genreHint}` : ''}${f.rating ? ` · ${f.rating}/5` : ''}`, '', `> ${e.puzzle.scenario}`, '', `Solution: ${e.puzzle.solution}`, '');
     if (f.comment) lines.push(`**Your comment:** ${f.comment}`, '');
     (e.questions ?? []).forEach((qc, i) => {
       const human = f.answers?.[String(i)];
@@ -107,12 +112,19 @@ export function renderReviewHtml(run: LabRun): string {
 
   const card = (e: LabEntry) => `
 <article class="p" data-id="${esc(e.id)}">
-  <header><span class="tag">${esc(e.theme)}</span>${e.difficulty ? `<span class="tag lvl">${esc(e.difficulty)}</span>` : ''}${e.puzzle.twistType ? `<span class="id">${esc(e.puzzle.twistType)}</span>` : ''}<span class="id">${esc(e.id)}</span>${e.judge ? `<span class="id">judge ${e.judge.overall}/100</span>` : ''}</header>
+  <header><span class="tag" title="The genre hint players see">${esc(e.theme)}</span>${e.difficulty ? `<span class="tag lvl">${esc(e.difficulty)}</span>` : ''}${e.puzzle.twistType ? `<span class="id">${esc(e.puzzle.twistType)}</span>` : ''}<span class="id">${esc(e.id)}</span>${e.judge ? `<span class="id">judge ${e.judge.overall}/100</span>` : ''}</header>
   <p class="scn">${esc(e.puzzle.scenario)}</p>
   <div class="sol">${e.puzzle.twist ? `<b>${esc(e.puzzle.twist)}</b> ` : ''}${esc(e.puzzle.solution)}</div>
   <div class="row">
     <div class="seg verdict">${['keep', 'fix', 'drop'].map(v => `<button type="button" data-v="${v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div>
-    <div class="seg rating" aria-label="Aha rating">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}">${n}</button>`).join('')}</div>
+  </div>
+  <div class="row">
+    <span class="q">Ship as today's JustThink?</span>
+    <div class="seg ship">${[['yes', 'Yes'], ['no', 'No']].map(([v, l]) => `<button type="button" data-s="${v}">${l}</button>`).join('')}</div>
+  </div>
+  <div class="row">
+    <span class="q">Genre hint "${esc(e.theme)}"</span>
+    <div class="seg genre">${[['fits', 'Fits'], ['gives-away', 'Gives it away'], ['wrong-genre', 'Wrong genre']].map(([v, l]) => `<button type="button" data-g="${v}">${l}</button>`).join('')}</div>
   </div>
   <textarea placeholder="Comments on the puzzle or the solution: what's off, what would make it click?"></textarea>
   ${e.questions?.length ? `<table class="qs"><thead><tr><th>Player question</th>${models.map(m => `<th>${esc(m.split(':')[1] ?? m)}</th>`).join('')}<th>What would you say?</th></tr></thead><tbody>
@@ -144,7 +156,8 @@ h1{font-size:30px;line-height:1.1;margin:0 0 6px}
 .seg button{min-width:44px;min-height:40px;border:0;border-right:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:14px;cursor:pointer;padding:0 10px}
 .seg button:last-child{border-right:0}
 .seg button.on{background:var(--acc);color:#fff}
-.verdict button[data-v=drop].on{background:var(--bad)}.verdict button[data-v=keep].on{background:var(--good)}
+.verdict button[data-v=drop].on,.ship button[data-s=no].on{background:var(--bad)}.verdict button[data-v=keep].on,.ship button[data-s=yes].on{background:var(--good)}
+.row .q{align-self:center;min-width:190px;font-size:14px;color:var(--mute)}
 textarea{width:100%;min-height:64px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:16px;padding:8px 10px;resize:vertical}
 .qs{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}
 .qs th{text-align:left;font-weight:500;color:var(--mute);font-size:12px;padding:6px;border-bottom:1px solid var(--line)}
@@ -156,7 +169,7 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline
 @media(max-width:600px){.qs thead{display:none}.qs tr{display:grid;grid-template-columns:repeat(${Math.max(1, models.length)},auto) 1fr;gap:4px 10px;padding:8px 0;border-bottom:1px solid var(--line)}.qs td{border:0;padding:0}.qs td:first-child{grid-column:1/-1}}
 </style></head><body><main>
 <h1>Puzzle review</h1>
-<p class="lead">${esc(run.note ?? run.id)}<br>For each puzzle: mark Keep, Fix or Drop, rate the aha from 1 to 5, and leave a comment. Then, for each player question, pick what you would have answered as host. Model answers that disagree with you turn red. Your marks stay in this browser; press Copy to send them back.</p>
+<p class="lead">${esc(run.note ?? run.id)}<br>For each puzzle: mark Keep, Fix or Drop; say whether you'd ship it as today's JustThink (only a blind-wife-level puzzle is a yes); check the genre hint fits without giving the twist away; and leave a comment. Then, for each player question, pick what you would have answered as host. Model answers that disagree with you turn red. Your marks stay in this browser; press Copy to send them back.</p>
 <div class="bar"><span class="stat" id="progress"></span><span class="stat" id="agree"></span><button type="button" id="copy">Copy my review</button></div>
 ${entries.map(card).join('')}
 </main>
@@ -180,10 +193,12 @@ function refresh(){
 document.querySelectorAll('.p').forEach(card=>{
   const id=card.dataset.id,s=get(id);
   const paint=()=>{card.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',get(id).verdict===b.dataset.v));
-    card.querySelectorAll('[data-r]').forEach(b=>b.classList.toggle('on',get(id).rating===Number(b.dataset.r)));
+    card.querySelectorAll('[data-s]').forEach(b=>b.classList.toggle('on',get(id).ship===b.dataset.s));
+    card.querySelectorAll('[data-g]').forEach(b=>b.classList.toggle('on',get(id).genreHint===b.dataset.g));
     card.querySelectorAll('tr[data-q]').forEach(tr=>tr.querySelectorAll('[data-a]').forEach(b=>b.classList.toggle('on',(get(id).answers||{})[tr.dataset.q]===b.dataset.a)))};
   card.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>{get(id).verdict=get(id).verdict===b.dataset.v?undefined:b.dataset.v;paint();save()}));
-  card.querySelectorAll('[data-r]').forEach(b=>b.addEventListener('click',()=>{get(id).rating=Number(b.dataset.r);paint();save()}));
+  card.querySelectorAll('[data-s]').forEach(b=>b.addEventListener('click',()=>{get(id).ship=get(id).ship===b.dataset.s?undefined:b.dataset.s;paint();save()}));
+  card.querySelectorAll('[data-g]').forEach(b=>b.addEventListener('click',()=>{get(id).genreHint=get(id).genreHint===b.dataset.g?undefined:b.dataset.g;paint();save()}));
   card.querySelectorAll('tr[data-q]').forEach(tr=>tr.querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>{const a=(get(id).answers??={});a[tr.dataset.q]=a[tr.dataset.q]===b.dataset.a?undefined:b.dataset.a;paint();save()})));
   const ta=card.querySelector('textarea');ta.value=s.comment||'';ta.addEventListener('input',()=>{get(id).comment=ta.value;save()});
   paint();
