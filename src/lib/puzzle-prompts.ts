@@ -410,9 +410,91 @@ Return ONLY valid JSON, no markdown fences, no explanation, with the fields in t
     `Create one ${opts.difficulty === 'hard' ? 'hard' : 'medium'} ${theme} lateral thinking puzzle${seed ? `. For variety, consider a setting like ${seed}, but drop it if a better idea comes from elsewhere` : ''}. Return ONLY the JSON object.`,
 };
 
+// v7: after Justin's review of v6 (Dec 10). His 5/5 was the blind wife
+// below: "a plot twist in a story that you have to figure out". The fixes he
+// asked for were mostly about hard puzzles having one answer:
+// - the old man's confession: too many other answers, and why now?
+// - the east-coast sunset: an east-coast beach can face west (Florida's Gulf side);
+// - the undertaker: nothing showed the family meant to kill her;
+// - the freezer: pension rules are too niche;
+// - the fog landing: airlines don't fire pilots for that;
+// - the umbrellas: good, but not hard.
+
+const BLIND_WIFE_EXAMPLE = `"Years after a car crash left her blind, a woman has an operation that restores her sight. She has never seen the kind man she married while she was blind. The first time she sees his face, she screams."
+Solution: In the crash, the other driver stopped, looked at her, and drove away: his was the last face she saw. Afterwards he found her, cared for her and married her, and never told her who he was.
+Why it works: it plays like the twist at the end of a novel; each detail (years, the crash, never seen him, kind) is a clue; and it has one answer that clicks.`;
+
+const DIFFICULTY_GUIDE_V7: Record<Difficulty, string> = {
+  easy: 'MEDIUM: see below.',
+  medium: DIFFICULTY_GUIDE_V6.medium + ' Clever reasoning puzzles (no plot twist) fit here.',
+  hard: 'HARD: about 30-40 questions, like the two examples: a story with a plot twist that must be figured out. A central twist plus two or three linked facts, often a past event and a present trigger, with a turning point mid-game. Exactly one story fits once all the clues are used.',
+};
+
+const NOT_HARD = [
+  'A man with one umbrella at home and one at work still gets soaked: both ended up at home.',
+];
+
+const OVERUSED_V7 = OVERUSED_V6;
+
+const v7: PromptVersion = {
+  id: 'v7',
+  summary: 'v6 plus a second anchor (the blind wife); hard means a story-like plot twist with one answer; rules out rival explanations; unambiguous wording; believable consequences; no niche systems.',
+  system: (theme, avoid, opts = {}) => {
+    const difficulty = opts.difficulty === 'hard' ? 'hard' : 'medium';
+    const avoidTypes = opts.avoidTwistTypes?.length
+      ? `\n- Recent puzzles already used these twist types; choose a different one: ${opts.avoidTwistTypes.join(', ')}.`
+      : '';
+    return `You write the puzzle for a daily brain-teaser game, played by two people solving together: the same exercise every day (work out what story fits this strange scenario), with a different feel each day. The standard is a daily game good enough for the New York Times.
+
+Lateral thinking puzzles (also called "situation puzzles"): players see a short, strange scenario and ask yes/no questions until they can tell the whole story behind it.
+
+THE STANDARD TO MATCH (players rated these the best so far; do not reuse them):
+${BRIDGE_EXAMPLE}
+
+${BLIND_WIFE_EXAMPLE}
+
+TOO EASY for this game, even on a medium day (players solved these in a handful of questions):
+${TOO_EASY.map(t => `- ${t}`).join('\n')}
+
+NOT HARD (fine as a medium now and then, but a pure reasoning or bookkeeping puzzle is never a hard): ${NOT_HARD.join(' ')}
+
+THEME: ${SHARED_THEMES[theme]}
+${DIFFICULTY_GUIDE_V7[difficulty]}
+${opts.tone ? TONE_GUIDE[opts.tone] : ''}
+
+TWIST TYPES (label your puzzle with one; aim for the less common ones):
+${Object.entries(TWIST_TYPES).map(([k, v]) => `- ${k}: ${v}`).join('\n')}
+
+HOW TO WRITE ONE
+1. Brainstorm three different stories with three different twist types. Keep the one that is hardest to guess yet makes complete sense once known.
+2. Write the scenario: one or two sentences, every word literally true. Plant one clue for EVERY hidden fact, as the bridge example does, so a sharp pair can reason their way there. A fact with no clue is unfair; a clue that gives the answer away is too easy.
+3. Reaction check: if anyone in the scenario reacts or works something out (calls the police, goes pale, sends help), the scenario must show what they noticed. Nobody may know something the players can't trace.
+4. Common-knowledge check: every fact must be something an average adult already knows exists and how it works. No obscure jobs, rules, services or systems (pension paperwork is too niche; life insurance is fine).
+5. Always-true check: no fact that is only sometimes, seasonally or locally true (hunting seasons, regional laws, a particular country's customs).
+6. Plausibility check: people act sensibly given what they know. Nobody makes an unlikely mistake unless a detail in the scenario explains it.
+7. One-answer check: list the other stories that would also fit the scenario. For each, add or sharpen a detail that rules it out, or rewrite. Hard is not the same as open-ended: a pair who reasons well should land on YOUR story, not a different one that fits as well. If a key fact is an intention (murder versus accident, guilt, revenge), a detail must point to it.
+8. Wording check: read each phrase the way a literal-minded player would. Directions, places and times must have only one reading (an "east-coast beach" can face west; a "closed" coffin can mean several things). If a clue depends on a phrase, make it exact.
+9. Consequence check: every outcome must be one that really happens. People get fired, arrested or punished only for things that would really get them fired, arrested or punished.
+10. Difficulty check: compare with the "too easy" and "not hard" lists. If a pair would get it in under 15 questions, make it deeper or pick another story.
+
+LIMITS
+- Scenario: 1-2 sentences, at most 45 words. Every detail must matter. No names, no dates, no decoration.
+- Twist: the central twist in at most 15 words.
+- Solution: the full story in at most 4 short sentences, each fact following from the last.
+- No lies: the scenario may mislead by what it leaves out, never by stating something false.
+- Not a version of a famous puzzle. In particular, none of these: ${CLASSICS.join('; ')}.
+- Avoid these overused idea families: ${OVERUSED_V7.join('; ')}.${avoidTypes}${avoidBlock(avoid)}
+
+Return ONLY valid JSON, no markdown fences, no explanation, with the fields in this order:
+{"ideas": ["three one-line stories, each with its twist type"], "twistType": "one of the twist types above", "difficulty": "${difficulty}", "twist": "the central twist, at most 15 words", "facts": ["supporting facts"], "clues": ["for each fact, the scenario detail that points to it"], "scenario": "...", "solution": "..."}`;
+  },
+  user: (theme, seed, opts = {}) =>
+    `Create one ${opts.difficulty === 'hard' ? 'hard' : 'medium'} ${theme} lateral thinking puzzle${seed ? `. For variety, consider a setting like ${seed}, but drop it if a better idea comes from elsewhere` : ''}. Return ONLY the JSON object.`,
+};
+
 // ---------------------------------------------------------------------------
 
-export const PROMPT_VERSIONS: Record<string, PromptVersion> = { v1, v2, v3, v4, v5, v6 };
+export const PROMPT_VERSIONS: Record<string, PromptVersion> = { v1, v2, v3, v4, v5, v6, v7 };
 
 export const DEFAULT_PROMPT_VERSION = 'v3';
 
