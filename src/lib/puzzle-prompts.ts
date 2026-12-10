@@ -459,7 +459,7 @@ ${TOO_EASY.map(t => `- ${t}`).join('\n')}
 NOT HARD (fine as a medium now and then, but a pure reasoning or bookkeeping puzzle is never a hard): ${NOT_HARD.join(' ')}
 
 THEME: ${SHARED_THEMES[theme]}
-Players see only the genre ("${theme}") as a hint before they start, never a subject or difficulty. The puzzle must clearly belong to that genre, and knowing the genre must not point to the twist.
+Players see only the genre ("${theme}") as a hint before they start, never a subject or difficulty. The puzzle must clearly belong to that genre, and knowing the genre must not point to the twist. On crime and dark horror days the twist must be a story (people, a past, a reason), not one fact of reasoning such as which way the sun sets: those play as easy.
 ${DIFFICULTY_GUIDE_V7[difficulty]}
 ${opts.tone ? TONE_GUIDE[opts.tone] : ''}
 
@@ -481,7 +481,7 @@ HOW TO WRITE ONE
 LIMITS
 - Scenario: 1-2 sentences, at most 45 words. Every detail must matter. No names, no dates, no decoration.
 - Twist: the central twist in at most 15 words.
-- Solution: the full story in at most 4 short sentences, each fact following from the last.
+- Solution: the full story in at most 4 short sentences, each fact following from the last. Settle the obvious follow-up questions players will ask (was it on purpose? was anyone buried alive? how did the finder not know sooner?) so the host never has to guess.
 - No lies: the scenario may mislead by what it leaves out, never by stating something false.
 - Not a version of a famous puzzle. In particular, none of these: ${CLASSICS.join('; ')}.
 - Avoid these overused idea families: ${OVERUSED_V7.join('; ')}.${avoidTypes}${avoidBlock(avoid)}
