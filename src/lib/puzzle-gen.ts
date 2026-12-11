@@ -61,7 +61,7 @@ export async function generatePuzzle(
     system: prompt.system(theme, opts.avoid ?? [], opts),
     user: prompt.user(theme, opts.seed, opts),
     temperature: opts.temperature ?? 0.8,
-    maxTokens: 2000,
+    maxTokens: 8000,
     // Room for a thinking model writing at high effort.
     timeoutMs: 120_000,
   });
@@ -70,7 +70,7 @@ export async function generatePuzzle(
 
   const puzzle = parsePuzzle(result.content, result.reasoning);
   if (!puzzle) {
-    console.error('Unusable puzzle from model:', result.content.substring(0, 200));
+    console.error(`Unusable puzzle from model${result.truncated ? ' (cut off at the token limit)' : ''}:`, result.content.substring(0, 200));
     throw new GenerationError('AI response did not contain a valid puzzle.');
   }
   return puzzle;
@@ -110,7 +110,7 @@ async function judgeCandidates(candidates: GeneratedPuzzle[], difficulty?: Diffi
     system: JUDGE_PROMPT,
     user: listing,
     temperature: 0.1,
-    maxTokens: 1200,
+    maxTokens: 4000,
     timeoutMs: 90_000,
   });
 
