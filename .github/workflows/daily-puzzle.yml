@@ -1,0 +1,65 @@
+# Writes the daily JustThink puzzles ahead of time and saves them to the database.
+#
+# Runs here instead of a Vercel cron because puzzle writing can take longer than
+# the 5 minutes a free Vercel function gets. Each run fills in today and tomorrow,
+# skipping days that already exist, so the second daily run is a free retry.
+#
+# Needs repository secrets (Settings > Secrets and variables > Actions):
+#   DATABASE_URL       the same Postgres URL the Vercel project uses
+#   DEEPSEEK_API_KEY   for DeepSeek models
+#   ANTHROPIC_API_KEY  optional, only once a Claude model is chosen below
+# Optional repository variables (same page, Variables tab) to switch models
+# without editing this file:
+#   AI_GENERATE_MODEL, AI_JUDGE_MODEL, AI_GENERATE_OPTIONS, AI_JUDGE_OPTIONS
+
+name: Daily puzzle
+
+on:
+  schedule:
+    # 17:00 and 23:00 UTC (noon and 6 pm in New York), well before midnight there.
+    - cron: '0 17 * * *'
+    - cron: '0 23 * * *'
+  workflow_dispatch:
+    inputs:
+      dates:
+        description: 'Optional dates (YYYY-MM-DD, space separated). Empty means today and tomorrow.'
+        required: false
+        default: ''
+
+concurrency:
+  group: daily-puzzle
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      # Until an Anthropic key is added, DeepSeek with thinking on writes and judges.
+      # To switch to Opus, set the repository variables AI_GENERATE_MODEL and
+      # AI_JUDGE_MODEL to anthropic:claude-opus-5-5 (and AI_*_OPTIONS to {}).
+      AI_GENERATE_MODEL: ${{ vars.AI_GENERATE_MODEL || 'deepseek:deepseek-flash' }}
+      AI_JUDGE_MODEL: ${{ vars.AI_JUDGE_MODEL || 'deepseek:deepseek-flash' }}
+      AI_GENERATE_OPTIONS: ${{ vars.AI_GENERATE_OPTIONS || '{"thinking":{"type":"enabled"}}' }}
+      AI_JUDGE_OPTIONS: ${{ vars.AI_JUDGE_OPTIONS || '{"thinking":{"type":"enabled"}}' }}
+      AI_GENERATE_TIMEOUT_MS: '900000'
+      AI_JUDGE_TIMEOUT_MS: '600000'
+      # Thinking counts toward the token cap, so give it plenty of room.
+      AI_GENERATE_MAX_TOKENS: '32000'
+      AI_JUDGE_MAX_TOKENS: '16000'
+      DAILY_TIMEZONE: ${{ vars.DAILY_TIMEZONE || 'America/New_York' }}
+      DAILY_LAUNCH_DATE: ${{ vars.DAILY_LAUNCH_DATE || '2026-12-05' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      # Creates or updates the tables. Refuses changes that would lose data.
+      - run: bunx prisma db push --skip-generate
+      - name: Write missing puzzles
+        env:
+          DATES: ${{ inputs.dates }}
+        # DATES is split on spaces on purpose; the script rejects anything but YYYY-MM-DD.
+        run: bun run daily $DATES

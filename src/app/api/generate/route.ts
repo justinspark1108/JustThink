@@ -5,7 +5,12 @@ import { rateLimit } from '@/lib/guard';
 import { generatePuzzle, isTheme, GenerationError } from '@/lib/puzzle-gen';
 
 // Free play: one freshly generated puzzle per request.
+// The game no longer offers free play, so this is off unless ENABLE_FREE_PLAY=1:
+// left open, anyone could call it and spend the generator's API credits.
 export async function POST(request: NextRequest) {
+  if (process.env.ENABLE_FREE_PLAY !== '1') {
+    return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
+  }
   try {
     const limited = rateLimit(request, 'generate');
     if (limited) return limited;

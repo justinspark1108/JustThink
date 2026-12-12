@@ -50,6 +50,12 @@ export function parsePuzzle(content: string, reasoning = ''): GeneratedPuzzle | 
   return puzzle;
 }
 
+/** A positive number (timeout or token cap) from the environment, or the fallback. */
+function envNumber(name: string, fallback: number): number {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
 /** Generate one puzzle. Throws GenerationError on failure. */
 export async function generatePuzzle(
   theme: PuzzleTheme,
@@ -61,9 +67,11 @@ export async function generatePuzzle(
     system: prompt.system(theme, opts.avoid ?? [], opts),
     user: prompt.user(theme, opts.seed, opts),
     temperature: opts.temperature ?? 0.8,
-    maxTokens: 8000,
-    // Room for a thinking model writing at high effort.
-    timeoutMs: 120_000,
+    // Thinking counts toward this cap; the daily job raises it with AI_GENERATE_MAX_TOKENS.
+    maxTokens: envNumber('AI_GENERATE_MAX_TOKENS', 8000),
+    // Room for a thinking model writing at high effort. The daily job (GitHub Actions)
+    // raises this with AI_GENERATE_TIMEOUT_MS, since DeepSeek with thinking on can take minutes.
+    timeoutMs: envNumber('AI_GENERATE_TIMEOUT_MS', 120_000),
   });
 
   if (!result.ok) throw new GenerationError(result.error, result.status);
@@ -110,8 +118,8 @@ async function judgeCandidates(candidates: GeneratedPuzzle[], difficulty?: Diffi
     system: JUDGE_PROMPT,
     user: listing,
     temperature: 0.1,
-    maxTokens: 4000,
-    timeoutMs: 90_000,
+    maxTokens: envNumber('AI_JUDGE_MAX_TOKENS', 4000),
+    timeoutMs: envNumber('AI_JUDGE_TIMEOUT_MS', 90_000),
   });
 
   if (!result.ok) {

@@ -80,6 +80,8 @@ src/
 
 ## AI Models
 
+To put the game online for testers, follow `docs/DEPLOY.md`.
+
 Each job picks its own model from environment variables, so you can swap models without code changes. A value looks like `provider:model`.
 
 | Variable | Job | Example |
