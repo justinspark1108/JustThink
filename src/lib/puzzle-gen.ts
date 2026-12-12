@@ -1,0 +1,190 @@
+// Puzzle generation and quality judging.
+//
+// Free play uses generatePuzzle() for one quick puzzle. The daily puzzle uses
+// generateBestPuzzle(): several candidates in parallel, then a second AI pass
+// scores them for fairness, consistency and "aha", and the best one wins.
+
+import { chatCompletion, extractJson } from '@/lib/ai';
+import {
+  THEMES, type PuzzleTheme, type PromptOptions, type TwistType, type Difficulty,
+  getPromptVersion, pickSeeds, isTwistType,
+} from '@/lib/puzzle-prompts';
+
+export { THEMES, type PuzzleTheme };
+
+export function isTheme(value: unknown): value is PuzzleTheme {
+  return typeof value === 'string' && (THEMES as readonly string[]).includes(value);
+}
+
+export interface GeneratedPuzzle {
+  scenario: string;
+  solution: string;
+  /** The hidden fact in one line, when the prompt version asks for it. */
+  twist?: string;
+  /** The shape of the aha (v5+), used to space similar puzzles apart. */
+  twistType?: TwistType;
+}
+
+export class GenerationError extends Error {
+  constructor(message: string, public status = 502) {
+    super(message);
+  }
+}
+
+/** Parse a generator reply into a puzzle, or null if it has no usable scenario/solution. */
+export function parsePuzzle(content: string, reasoning = ''): GeneratedPuzzle | null {
+  let text = content;
+  // Some models put the answer only in reasoning_content
+  if (!text.trim() && reasoning) {
+    const match = reasoning.match(/\{[\s\S]*"scenario"[\s\S]*?"solution"[\s\S]*?\}/);
+    if (match) text = match[0];
+  }
+  const parsed = extractJson(text);
+  const scenario = typeof parsed?.scenario === 'string' ? parsed.scenario.trim() : '';
+  const solution = typeof parsed?.solution === 'string' ? parsed.solution.trim() : '';
+  const twist = typeof parsed?.twist === 'string' ? parsed.twist.trim() : '';
+  if (!scenario || !solution) return null;
+  const puzzle: GeneratedPuzzle = { scenario, solution };
+  if (twist) puzzle.twist = twist;
+  if (isTwistType(parsed?.twistType)) puzzle.twistType = parsed.twistType;
+  return puzzle;
+}
+
+/** A positive number (timeout or token cap) from the environment, or the fallback. */
+function envNumber(name: string, fallback: number): number {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+/** Generate one puzzle. Throws GenerationError on failure. */
+export async function generatePuzzle(
+  theme: PuzzleTheme,
+  opts: { temperature?: number; avoid?: string[]; seed?: string } & PromptOptions = {}
+): Promise<GeneratedPuzzle> {
+  const prompt = getPromptVersion();
+  const result = await chatCompletion({
+    role: 'generate',
+    system: prompt.system(theme, opts.avoid ?? [], opts),
+    user: prompt.user(theme, opts.seed, opts),
+    temperature: opts.temperature ?? 0.8,
+    // Thinking counts toward this cap; the daily job raises it with AI_GENERATE_MAX_TOKENS.
+    maxTokens: envNumber('AI_GENERATE_MAX_TOKENS', 8000),
+    // Room for a thinking model writing at high effort. The daily job (GitHub Actions)
+    // raises this with AI_GENERATE_TIMEOUT_MS, since DeepSeek with thinking on can take minutes.
+    timeoutMs: envNumber('AI_GENERATE_TIMEOUT_MS', 120_000),
+  });
+
+  if (!result.ok) throw new GenerationError(result.error, result.status);
+
+  const puzzle = parsePuzzle(result.content, result.reasoning);
+  if (!puzzle) {
+    console.error(`Unusable puzzle from model${result.truncated ? ' (cut off at the token limit)' : ''}:`, result.content.substring(0, 200));
+    throw new GenerationError('AI response did not contain a valid puzzle.');
+  }
+  return puzzle;
+}
+
+export interface JudgedCandidate extends GeneratedPuzzle {
+  score: number | null;
+  fatalFlaw: boolean;
+  notes: string;
+}
+
+const JUDGE_PROMPT = `You are a strict editor for a daily lateral thinking puzzle that two people will play together. You will receive several candidate puzzles, each with a scenario (shown to players) and a hidden solution.
+
+Score each candidate from 0 to 100 on:
+- CONSISTENCY: every statement in the scenario is literally true given the solution. No cheats or lies.
+- FAIRNESS: a thoughtful player can reach the solution with yes/no questions (about 15-30). The solution is the single best explanation, not one of many.
+- AHA: one central twist makes every detail click; any other facts follow from it. Penalise leaps of faith, schemes by outsiders, legal procedure and unguessable backstory.
+- DEPTH: it takes a real game to solve; the first obvious guess is not the answer. Fits the target difficulty if one is given.
+- PLAUSIBILITY: every fact is common knowledge and something that really happens; nobody makes an unlikely mistake without a detail that explains it.
+- ORIGINALITY: not a retelling of a well-known classic lateral thinking puzzle.
+- CLARITY: the scenario is short, clear and intriguing.
+
+Set "fatalFlaw" to true if the scenario contradicts the solution, the solution is arbitrary or unguessable, or it is a famous existing puzzle.
+
+Return ONLY valid JSON, no markdown fences:
+{"evaluations": [{"index": 0, "score": 0-100, "fatalFlaw": false, "notes": "one or two sentences"}]}`;
+
+async function judgeCandidates(candidates: GeneratedPuzzle[], difficulty?: Difficulty): Promise<JudgedCandidate[]> {
+  const listing = (difficulty ? `Target difficulty: ${difficulty}. Prefer the candidate that fits it.\n\n` : '') + candidates
+    .map((c, i) => `CANDIDATE ${i}\nScenario: ${c.scenario}\nSolution: ${c.solution}`)
+    .join('\n\n');
+
+  const unjudged = candidates.map(c => ({ ...c, score: null, fatalFlaw: false, notes: '' }));
+
+  const result = await chatCompletion({
+    role: 'judge',
+    system: JUDGE_PROMPT,
+    user: listing,
+    temperature: 0.1,
+    maxTokens: envNumber('AI_JUDGE_MAX_TOKENS', 4000),
+    timeoutMs: envNumber('AI_JUDGE_TIMEOUT_MS', 90_000),
+  });
+
+  if (!result.ok) {
+    console.error('Judge failed:', result.error);
+    return unjudged;
+  }
+
+  const parsed = extractJson(result.content || result.reasoning);
+  const evaluations = Array.isArray(parsed?.evaluations) ? parsed.evaluations : [];
+
+  return candidates.map((c, i) => {
+    const e = evaluations.find((x: { index?: unknown }) => Number(x?.index) === i) as
+      | { score?: unknown; fatalFlaw?: unknown; notes?: unknown }
+      | undefined;
+    const score = Number(e?.score);
+    return {
+      ...c,
+      score: Number.isFinite(score) ? Math.round(Math.min(100, Math.max(0, score))) : null,
+      fatalFlaw: e?.fatalFlaw === true,
+      notes: typeof e?.notes === 'string' ? e.notes : '',
+    };
+  });
+}
+
+export interface BestPuzzle {
+  chosen: JudgedCandidate;
+  candidates: JudgedCandidate[];
+}
+
+/**
+ * Generate `count` candidates in parallel, have the AI judge them, and return
+ * the highest-scoring one without a fatal flaw. Throws if nothing usable came back.
+ */
+export async function generateBestPuzzle(
+  theme: PuzzleTheme,
+  opts: { count?: number; avoid?: string[] } & PromptOptions = {}
+): Promise<BestPuzzle> {
+  const count = opts.count ?? 3;
+  // A different setting per candidate, so the judge gets real alternatives.
+  const seeds = pickSeeds(count, Math.floor(Math.random() * 1000));
+  const settled = await Promise.allSettled(
+    // Stagger the starts: the Z.ai API allows about 2 requests per second.
+    Array.from({ length: count }, (_, i) =>
+      new Promise(resolve => setTimeout(resolve, i * 700))
+        .then(() => generatePuzzle(theme, { ...opts, temperature: 0.95, seed: seeds[i] })))
+  );
+  const generated = settled
+    .filter((r): r is PromiseFulfilledResult<GeneratedPuzzle> => r.status === 'fulfilled')
+    .map(r => r.value);
+
+  if (generated.length === 0) {
+    throw new GenerationError('All puzzle candidates failed to generate.');
+  }
+
+  const judged = generated.length > 1
+    ? await judgeCandidates(generated, opts.difficulty)
+    : generated.map(c => ({ ...c, score: null, fatalFlaw: false, notes: '' }));
+
+  // Repeating a recent twist type counts against a candidate, after fatal flaws.
+  const repeats = (c: JudgedCandidate) => (c.twistType && opts.avoidTwistTypes?.includes(c.twistType) ? 1 : 0);
+  const ranked = [...judged].sort((a, b) => {
+    if (a.fatalFlaw !== b.fatalFlaw) return a.fatalFlaw ? 1 : -1;
+    if (repeats(a) !== repeats(b)) return repeats(a) - repeats(b);
+    return (b.score ?? -1) - (a.score ?? -1);
+  });
+
+  return { chosen: ranked[0], candidates: judged };
+}
