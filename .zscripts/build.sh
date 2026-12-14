@@ -77,14 +77,13 @@ if [ -d "public" ]; then
     cp -r public "$BUILD_DIR/next-service-dist/"
 fi
 
-# 最后再迁移数据库到 BUILD_DIR/db
-if [ "$(ls -A ./db 2>/dev/null)" ]; then
-    echo "🗄️  检测到数据库文件，运行数据库迁移..."
-    DATABASE_URL=file:$BUILD_DIR/db/custom.db bun run db:push
-    echo "✅ 数据库迁移完成"
-    ls -lah $BUILD_DIR/db
+# Sync the Prisma schema to the hosted Postgres database (if configured)
+if [ -n "$DATABASE_URL" ]; then
+    echo "🗄️  DATABASE_URL set, running prisma db push..."
+    bun run db:push
+    echo "✅ Database schema synced"
 else
-    echo "ℹ️  db 目录为空，跳过数据库迁移"
+    echo "ℹ️  DATABASE_URL not set, skipping database sync"
 fi
 
 # 复制 Caddyfile（如果存在）

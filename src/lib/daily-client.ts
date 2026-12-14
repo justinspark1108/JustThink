@@ -1,0 +1,129 @@
+// Browser-side helpers for the daily puzzle: saved progress, results, streaks
+// and the shareable result text. Everything lives in localStorage, so it's
+// per device and needs no accounts.
+
+export type GameMode = 'easy' | 'hard';
+
+export interface ChatMessage {
+  id: string;
+  type: 'question' | 'answer' | 'error' | 'hint';
+  content: string;
+}
+
+export interface SolutionResult {
+  status: 'correct' | 'partial' | 'incorrect';
+  accuracy: number;
+  feedback: string;
+  missingElements?: string[];
+}
+
+/** Everything needed to resume a puzzle where the player left off. */
+export interface SavedGame {
+  mode: GameMode;
+  messages: ChatMessage[];
+  history: { question: string; answer: string }[];
+  questionCount: number;
+  guesses: number;
+  solutionResult: SolutionResult | null;
+  revealedSolution: string | null;
+  showSolution: boolean;
+  gaveUp: boolean;
+  ratingSubmitted: boolean;
+}
+
+export interface DailyResult {
+  outcome: 'solved' | 'gave-up';
+  questions: number;
+  guesses: number;
+  mode: GameMode;
+  /** True if finished on the puzzle's own day (only those count for streaks). */
+  onDay: boolean;
+}
+
+const GAME_PREFIX = 'justthink:game:';
+const RESULTS_KEY = 'justthink:daily-results';
+
+function read<T>(key: string): T | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: unknown) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage full or disabled: progress just won't persist.
+  }
+}
+
+export function loadGame(puzzleId: string): SavedGame | null {
+  return read<SavedGame>(GAME_PREFIX + puzzleId);
+}
+
+export function saveGame(puzzleId: string, game: SavedGame) {
+  write(GAME_PREFIX + puzzleId, game);
+}
+
+export function loadResults(): Record<string, DailyResult> {
+  return read<Record<string, DailyResult>>(RESULTS_KEY) ?? {};
+}
+
+export function saveResult(date: string, result: DailyResult) {
+  const results = loadResults();
+  // Keep the first finish for a day; replaying doesn't change the record.
+  if (results[date]) return;
+  results[date] = result;
+  write(RESULTS_KEY, results);
+}
+
+function previousDay(key: string): string {
+  const d = new Date(`${key}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Consecutive days solved, ending today (or yesterday, if today isn't solved
+ * yet, so the streak doesn't look broken before you've played).
+ */
+export function currentStreak(today: string, results = loadResults()): number {
+  let day = today;
+  let streak = 0;
+  const counts = (d: string) => results[d]?.outcome === 'solved' && results[d]?.onDay !== false;
+  if (!counts(today)) day = previousDay(today);
+  while (counts(day)) {
+    streak++;
+    day = previousDay(day);
+  }
+  return streak;
+}
+
+export function shareText(opts: {
+  number: number;
+  theme: string;
+  result: DailyResult;
+  streak: number;
+  url: string;
+}): string {
+  const { number, theme, result, streak, url } = opts;
+  const q = `${result.questions} question${result.questions === 1 ? '' : 's'}`;
+  const g = `${result.guesses} guess${result.guesses === 1 ? '' : 'es'}`;
+  const line = result.outcome === 'solved'
+    ? `🧠 Solved in ${q}, ${g}`
+    : `🏳️ Gave up after ${q}`;
+  const modeLabel = result.mode === 'easy' ? 'Easy' : 'Hard';
+  const theme_ = theme.replace(/\b\w/g, c => c.toUpperCase());
+
+  return [
+    `just think #${number} · ${theme_} · ${modeLabel}`,
+    line,
+    streak > 1 ? `🔥 ${streak}-day streak` : null,
+    url,
+  ].filter(Boolean).join('\n');
+}

@@ -1,33 +1,52 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
+import { db } from '@/lib/db';
+import { rateLimit, cleanText, LIMITS } from '@/lib/guard';
 
-const prisma = new PrismaClient();
+const MAX_ID = 64;
+const MAX_SCENARIO = 2000;
+const MAX_THEME = 32;
 
 export async function POST(request: NextRequest) {
   try {
-    const { puzzleId, scenario, theme, rating, feedback } = await request.json();
+    const limited = rateLimit(request, 'rate');
+    if (limited) return limited;
 
-    if (!puzzleId || !scenario || !theme || !rating) {
+    const body = await request.json();
+    const puzzleId = cleanText(body.puzzleId);
+    const scenario = cleanText(body.scenario);
+    const theme = cleanText(body.theme);
+    const rating = body.rating;
+    const feedback = cleanText(body.feedback);
+
+    if (!puzzleId || !scenario || !theme || rating === undefined || rating === null) {
       return NextResponse.json(
         { success: false, error: 'Missing required fields: puzzleId, scenario, theme, rating' },
         { status: 400 }
       );
     }
 
-    if (rating < 1 || rating > 5) {
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
       return NextResponse.json(
-        { success: false, error: 'Rating must be between 1 and 5' },
+        { success: false, error: 'Rating must be a whole number between 1 and 5' },
         { status: 400 }
       );
     }
 
-    const puzzleRating = await prisma.puzzleRating.create({
+    if (puzzleId.length > MAX_ID || scenario.length > MAX_SCENARIO || theme.length > MAX_THEME ||
+        (feedback && feedback.length > LIMITS.ratingFeedback)) {
+      return NextResponse.json(
+        { success: false, error: 'One of the fields is too long.' },
+        { status: 400 }
+      );
+    }
+
+    const puzzleRating = await db.puzzleRating.create({
       data: {
         puzzleId,
         scenario,
         theme,
         rating,
-        feedback: feedback || null,
+        feedback,
       },
     });
 
