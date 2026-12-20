@@ -386,7 +386,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
     switch (answer) {
       case 'YES': return 'bg-primary/15 text-[var(--amber-glow)] border-primary/40';
       case 'NO': return 'bg-muted text-foreground border-border';
-      case 'NOT RELEVANT': return 'bg-transparent text-muted-foreground border-dashed border-border';
+      case 'NOT RELEVANT': return 'bg-transparent text-foreground/85 border-dashed border-muted-foreground/60';
       default: return '';
     }
   };
