@@ -82,8 +82,16 @@ export function isPlayableDate(key: string, today = todayKey()): boolean {
   return isDateKey(key) && key >= DAILY_LAUNCH_DATE && key <= today;
 }
 
+// The columns players' requests need. Listed explicitly so loading a puzzle
+// never depends on newer columns (e.g. the admin verdict) that may not exist
+// yet in the database until the daily job's `prisma db push` has run.
+const PLAYER_FIELDS = {
+  id: true, date: true, number: true, theme: true, difficulty: true,
+  scenario: true, solution: true, judgeScore: true,
+} as const;
+
 export async function findDailyPuzzle(key: string) {
-  return db.dailyPuzzle.findUnique({ where: { date: key } });
+  return db.dailyPuzzle.findUnique({ where: { date: key }, select: PLAYER_FIELDS });
 }
 
 /**
@@ -138,6 +146,7 @@ export async function getOrCreateDailyPuzzle(key: string) {
         candidates: candidates as unknown as Prisma.InputJsonValue,
         feedbackUsed: playerFeedback || null,
       },
+      select: PLAYER_FIELDS,
     });
     return { puzzle, created: true };
   } catch (error) {
