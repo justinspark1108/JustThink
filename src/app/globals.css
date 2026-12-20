@@ -44,13 +44,13 @@
 }
 
 :root {
-  /* Just Think palette: dark only, one amber accent. */
+  /* Just Think palette: dark only, one yellow accent. */
   --page: #15151d;
   --surface: #1e1e29;
   --line: #2b2b38;
-  --amber: #f6a821;
-  --amber-deep: #d98a14;
-  --amber-glow: #ffc964;
+  --yellow: #ffd43b;
+  --yellow-deep: #e6b800;
+  --yellow-glow: #ffe58a;
   --ink: #ececf0;
   --ink-muted: #9a9aa6;
 
@@ -62,7 +62,7 @@
   --card-foreground: var(--ink);
   --popover: var(--surface);
   --popover-foreground: var(--ink);
-  --primary: var(--amber);
+  --primary: var(--yellow);
   --primary-foreground: var(--page);
   --secondary: var(--line);
   --secondary-foreground: var(--ink);
@@ -73,20 +73,20 @@
   --destructive: oklch(0.704 0.191 22.216);
   --border: var(--line);
   --input: var(--line);
-  --ring: var(--amber);
-  --chart-1: var(--amber);
-  --chart-2: var(--amber-glow);
-  --chart-3: var(--amber-deep);
+  --ring: var(--yellow);
+  --chart-1: var(--yellow);
+  --chart-2: var(--yellow-glow);
+  --chart-3: var(--yellow-deep);
   --chart-4: var(--ink-muted);
   --chart-5: var(--line);
   --sidebar: var(--surface);
   --sidebar-foreground: var(--ink);
-  --sidebar-primary: var(--amber);
+  --sidebar-primary: var(--yellow);
   --sidebar-primary-foreground: var(--page);
   --sidebar-accent: var(--line);
   --sidebar-accent-foreground: var(--ink);
   --sidebar-border: var(--line);
-  --sidebar-ring: var(--amber);
+  --sidebar-ring: var(--yellow);
 }
 
 @layer base {
@@ -98,16 +98,16 @@
   }
 }
 
-/* The "aha" moment: a soft amber glow, never a flood. */
+/* The "aha" moment: a soft yellow glow, never a flood. */
 .answer-glow {
-  border-color: color-mix(in srgb, var(--amber-glow) 55%, transparent);
-  box-shadow: 0 0 28px -6px color-mix(in srgb, var(--amber-glow) 45%, transparent);
+  border-color: color-mix(in srgb, var(--yellow-glow) 55%, transparent);
+  box-shadow: 0 0 28px -6px color-mix(in srgb, var(--yellow-glow) 45%, transparent);
   animation: answer-glow-in 900ms ease-out;
 }
 
 @keyframes answer-glow-in {
   from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--amber-glow) 0%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--yellow-glow) 0%, transparent);
   }
 }
 
