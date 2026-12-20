@@ -1,7 +1,7 @@
 'use server';
 
 import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { ADMIN_COOKIE, checkPassword, isAdmin, sessionCookieValue } from '@/lib/admin-auth';
@@ -13,7 +13,7 @@ export async function login(formData: FormData) {
   const attempt = String(formData.get('password') ?? '');
   if (!checkPassword(attempt)) {
     await pause(1000);
-    redirect('/admin?error=1');
+    redirect('/admin?signin&error=1');
   }
   (await cookies()).set(ADMIN_COOKIE, sessionCookieValue(), {
     httpOnly: true,
@@ -27,11 +27,11 @@ export async function login(formData: FormData) {
 
 export async function logout() {
   (await cookies()).delete(ADMIN_COOKIE);
-  redirect('/admin');
+  redirect('/');
 }
 
 async function requireAdmin() {
-  if (!(await isAdmin())) redirect('/admin');
+  if (!(await isAdmin())) notFound();
 }
 
 const VERDICTS = ['great', 'ok', 'bad', ''];

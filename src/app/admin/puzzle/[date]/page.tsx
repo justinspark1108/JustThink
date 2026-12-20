@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -19,7 +19,7 @@ const VERDICT_BUTTONS = [
 ];
 
 export default async function PuzzlePage({ params }: { params: Promise<{ date: string }> }) {
-  if (!(await isAdmin())) redirect('/admin');
+  if (!(await isAdmin())) notFound();
   const { date } = await params;
 
   const [puzzle, [stats], ratings, plays] = await Promise.all([

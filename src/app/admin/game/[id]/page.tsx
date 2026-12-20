@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
 import { db } from '@/lib/db';
 import { isAdmin } from '@/lib/admin-auth';
@@ -8,7 +8,7 @@ import { AnswerBadge, OutcomeBadge, Section, when } from '../../ui';
 export const dynamic = 'force-dynamic';
 
 export default async function GamePage({ params }: { params: Promise<{ id: string }> }) {
-  if (!(await isAdmin())) redirect('/admin');
+  if (!(await isAdmin())) notFound();
   const { id } = await params;
 
   const game = await db.gamePlay.findUnique({

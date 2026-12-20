@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 // GET /api/admin/export -> every daily puzzle, game, question, guess and rating as one JSON file.
 export async function GET() {
   if (!(await isAdmin())) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
   }
   const [puzzles, games, ratings] = await Promise.all([
     db.dailyPuzzle.findMany({ orderBy: { date: 'asc' } }),

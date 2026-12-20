@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { db } from '@/lib/db';
@@ -12,10 +13,13 @@ import { AnswerBadge, LessonBadge, OutcomeBadge, Pre, Section, Stat, pct, when }
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ signin?: string; error?: string }> }) {
   if (!(await isAdmin())) {
-    const { error } = await searchParams;
-    return <LoginForm configured={adminConfigured()} error={error === '1'} />;
+    // To anyone not signed in, /admin looks like any missing page. The sign-in
+    // box only appears at /admin?signin, so players never see a hint of it.
+    const { signin, error } = await searchParams;
+    if (signin === undefined || !adminConfigured()) notFound();
+    return <LoginForm configured error={error === '1'} />;
   }
 
   const since = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);

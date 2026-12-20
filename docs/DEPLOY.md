@@ -77,7 +77,8 @@ answer to report that it was wrong and say what it should have been.
 1. Add `ADMIN_PASSWORD` (any password you like) to the Vercel environment variables and redeploy.
 2. Run the Daily puzzle workflow once (or wait for the next scheduled run). It creates the new
    tables. Until then the game still works; games just aren't saved.
-3. Open `/admin` on your site and sign in.
+3. Open `/admin?signin` on your site and sign in. Anyone who isn't signed in gets the normal
+   "page not found" at `/admin`, and nothing on the site links to it.
 
 On `/admin` you can see per-puzzle stats (games, solve rate, questions to solve, stars),
 read any game's transcript, confirm or dismiss reported answers, mark a puzzle Great / OK /
