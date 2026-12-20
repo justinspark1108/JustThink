@@ -1,7 +1,7 @@
 // Model clients for the prompt lab. They go through the app's own AI layer
 // (src/lib/ai.ts), so the lab and the app can't drift apart. A model is named
 // "provider:model", e.g. anthropic:claude-opus-5-5, deepseek:deepseek-flash,
-// zai:glm-4-plus, openai:<model>. Keys come from the environment only; see
+// openai:<model>. Keys come from the environment only; see
 // src/lib/ai.ts for the variable names.
 
 import { chatWithModel, parseModelSpec, PROVIDERS } from '../../src/lib/ai';

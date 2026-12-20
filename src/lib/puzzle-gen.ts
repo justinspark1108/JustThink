@@ -161,7 +161,7 @@ export async function generateBestPuzzle(
   // A different setting per candidate, so the judge gets real alternatives.
   const seeds = pickSeeds(count, Math.floor(Math.random() * 1000));
   const settled = await Promise.allSettled(
-    // Stagger the starts: the Z.ai API allows about 2 requests per second.
+    // Stagger the starts so a provider's per-second rate limit isn't hit all at once.
     Array.from({ length: count }, (_, i) =>
       new Promise(resolve => setTimeout(resolve, i * 700))
         .then(() => generatePuzzle(theme, { ...opts, temperature: 0.95, seed: seeds[i] })))

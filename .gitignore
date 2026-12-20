@@ -41,7 +41,6 @@ yarn-error.log*
 next-env.d.ts
 local-*
 .claude
-.z-ai-config
 dev.log
 test
 prompt
@@ -50,7 +49,6 @@ server.log
 # Skills directory
 /skills/
 # API credentials - DO NOT COMMIT
-.z-ai-config
 *.token
 .env.local
 .env.development.local

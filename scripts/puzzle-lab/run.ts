@@ -7,16 +7,17 @@ import path from 'path';
 import { parseArgs } from 'util';
 import { THEMES, PROMPT_VERSIONS, DIFFICULTIES, pickSeeds, type Difficulty, type PuzzleTheme } from '../../src/lib/puzzle-prompts';
 import { parsePuzzle } from '../../src/lib/puzzle-gen';
+import { DEFAULT_MODEL } from '../../src/lib/ai';
 import { createClient, type ModelClient } from './providers';
 import { judgePuzzle, metrics, normaliseJudgement, simulateSolve } from './rubric';
 import { renderHtml, renderMarkdown, type LabEntry, type LabRun } from './report';
 import { hostAnswer, renderReviewHtml, renderReviewMarkdown, writeQuestions, type ReviewFeedback } from './review';
 
 const HELP = `Usage:
-  bun run lab --prompts v1,v2 --gen zai:glm-4.6 --judge anthropic:claude-opus-5-5 [options]
+  bun run lab --prompts v1,v2 --gen deepseek:deepseek-flash --judge anthropic:claude-opus-5-5 [options]
   bun run lab --import puzzles.json --judge anthropic:claude-opus-5-5   score puzzles written elsewhere
   bun run lab --rerender lab-runs/<run>/run.json [--ratings ratings.json]
-  bun run lab --review lab-runs/<run>/run.json --answerers deepseek:deepseek-flash,zai:glm-4-plus
+  bun run lab --review lab-runs/<run>/run.json --answerers deepseek:deepseek-flash,anthropic:claude-haiku-5-5
         build the human review page: puzzle + solution + player questions answered by each host model
 
 Options:
@@ -24,10 +25,10 @@ Options:
   --themes       comma-separated themes (default: all)                   [${THEMES.join(', ')}]
   --n            puzzles per prompt per theme (per difficulty, if given) (default 4)
   --difficulty   comma-separated difficulties for prompts that support them (v5+): easy, medium, hard
-  --gen          generator model, provider:model (default zai:$ZAI_MODEL or glm-4-plus)
+  --gen          generator model, provider:model (default ${DEFAULT_MODEL})
   --judge        judge model (default: same as --gen). A different model from --gen is more honest.
   --solver       also make this model play each puzzle with yes/no questions (host = judge model)
-  --concurrency  parallel requests (default 2; Z.ai allows about 2 per second)
+  --concurrency  parallel requests (default 2)
   --out          output folder (default lab-runs/<timestamp>)
   --note         a line of context shown at the top of the report
   --ratings      ratings JSON copied from the HTML report, merged into the summary
@@ -209,7 +210,7 @@ async function main() {
   const versions = list(args.prompts, Object.keys(PROMPT_VERSIONS), 'prompt version');
   const themes = list(args.themes, THEMES, 'theme') as PuzzleTheme[];
   const n = Math.max(1, Number(args.n) || 4);
-  const genSpec = args.gen ?? `zai:${process.env.ZAI_MODEL || 'glm-4-plus'}`;
+  const genSpec = args.gen ?? DEFAULT_MODEL;
   const generator = await createClient(genSpec);
   const judge = await createClient(args.judge ?? genSpec);
   const solver = args.solver ? await createClient(args.solver) : null;
