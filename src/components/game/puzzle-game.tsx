@@ -384,7 +384,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
 
   const getAnswerColor = (answer: string) => {
     switch (answer) {
-      case 'YES': return 'bg-primary/15 text-[var(--amber-glow)] border-primary/40';
+      case 'YES': return 'bg-primary/15 text-[var(--yellow-glow)] border-primary/40';
       case 'NO': return 'bg-muted text-foreground border-border';
       case 'NOT RELEVANT': return 'bg-transparent text-foreground/85 border-dashed border-muted-foreground/60';
       default: return '';
@@ -393,7 +393,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
 
   const getResultIcon = (status: string) => {
     switch (status) {
-      case 'correct': return <CheckCircle2 className="h-8 w-8 text-[var(--amber-glow)]" />;
+      case 'correct': return <CheckCircle2 className="h-8 w-8 text-[var(--yellow-glow)]" />;
       case 'partial': return <AlertCircle className="h-8 w-8 text-primary" />;
       case 'incorrect': return <XCircle className="h-8 w-8 text-muted-foreground" />;
       default: return null;
@@ -700,7 +700,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
             {/* Full Solution Reveal */}
             {showSolution && revealedSolution && (
               <div className="answer-glow p-4 rounded-lg bg-muted/50 border">
-                <h4 className="font-semibold mb-2 text-[var(--amber-glow)]">The Solution:</h4>
+                <h4 className="font-semibold mb-2 text-[var(--yellow-glow)]">The Solution:</h4>
                 <p className="text-sm text-muted-foreground leading-relaxed">
                   {revealedSolution}
                 </p>

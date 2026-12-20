@@ -1,19 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <defs>
-    <radialGradient id="g" cx="512" cy="512" r="500" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#f6a821" stop-opacity="0.2"/>
-      <stop offset="1" stop-color="#f6a821" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
+  <defs><radialGradient id="g" cx="512" cy="470" r="520" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffd43b" stop-opacity="0.32"/><stop offset="1" stop-color="#ffd43b" stop-opacity="0"/></radialGradient></defs>
   <rect width="1024" height="1024" rx="224" fill="#15151d"/>
-  <circle cx="512" cy="512" r="500" fill="url(#g)"/>
-  <g transform="translate(512 518) scale(1.62) translate(-512 -451)">
+  <rect width="1024" height="1024" rx="224" fill="url(#g)"/>
+  <g transform="translate(512 512) scale(1.32) translate(-512 470) translate(0 -940)">
   <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M463 625L400 425L485 522L512 345L540 522L625 425L568 625" stroke="#ffc964" stroke-opacity="0.35" stroke-width="72"/>
-    <circle cx="512" cy="418" r="224" stroke="#f6a821" stroke-width="28"/>
-    <path d="M463 625L400 425L485 522L512 345L540 522L625 425L568 625" stroke="#ffc964" stroke-width="34"/>
+    <path d="M478 592L398 418L480 510L512 340L545 510L627 418L548 592" stroke="#ffe58a" stroke-opacity="0.35" stroke-width="72"/>
+    <path d="M465 612C380 560 317 480 317 380C317 255 405 168 512 168C619 168 707 255 707 380C707 480 644 560 559 612" stroke="#ffd43b" stroke-width="26"/>
+    <path d="M478 592L398 418L480 510L512 340L545 510L627 418L548 592" stroke="#ffe58a" stroke-width="34"/>
   </g>
-  <rect x="468" y="630" width="88" height="92" rx="12" fill="#f6a821"/>
-  <path d="M468 673H556M468 705H556" stroke="#15151d" stroke-width="11"/>
+  <rect x="452" y="618" width="120" height="40" rx="12" fill="#ffd43b"/>
+  <rect x="464" y="660" width="96" height="98" rx="10" fill="#ffd43b"/>
+  <path d="M468 688H556M468 712H556M468 736H556" stroke="#15151d" stroke-width="10" stroke-linecap="round"/>
+  <rect x="486" y="764" width="52" height="20" rx="10" fill="#ffd43b"/>
   </g>
 </svg>
