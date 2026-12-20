@@ -7,7 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
-import { Brain, Send, HelpCircle, CheckCircle2, AlertCircle, XCircle, Loader2, Mic, MicOff, AlertTriangle, ArrowLeft, Star } from 'lucide-react';
+import { Send, HelpCircle, CheckCircle2, AlertCircle, XCircle, Loader2, Mic, MicOff, AlertTriangle, ArrowLeft, Star } from 'lucide-react';
+import { BrainLogo } from '@/components/brain-logo';
 import { cn } from '@/lib/utils';
 import {
   loadGame,
@@ -413,7 +414,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
             <CardHeader className="pb-3">
               <CardTitle className="text-lg font-semibold flex items-center gap-2">
                 <div className="p-1 rounded bg-primary/10">
-                  <Brain className="h-4 w-4 text-primary" />
+                  <BrainLogo className="h-4 w-4 text-primary" />
                 </div>
                 The Puzzle
               </CardTitle>

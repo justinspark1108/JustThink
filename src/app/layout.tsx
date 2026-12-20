@@ -19,9 +19,6 @@ export const metadata: Metadata = {
   description: "AI-powered lateral thinking puzzles. Test your reasoning with dark, challenging riddles generated on demand.",
   keywords: ["lateral thinking", "puzzles", "riddles", "brain teasers", "AI", "mystery", "logic"],
   authors: [{ name: "Justin Park" }],
-  icons: {
-    icon: "/logo.svg",
-  },
   openGraph: {
     title: "just think",
     description: "AI-powered lateral thinking puzzles",
