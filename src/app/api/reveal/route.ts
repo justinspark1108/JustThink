@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getTokenSecret } from '@/lib/config';
 import { openPuzzle } from '@/lib/puzzle-token';
 import { rateLimit } from '@/lib/guard';
+import { logReveal } from '@/lib/game-log';
 
 // Returns the solution when the player explicitly chooses to give up and reveal it.
 export async function POST(request: NextRequest) {
@@ -9,7 +10,7 @@ export async function POST(request: NextRequest) {
     const limited = rateLimit(request, 'reveal');
     if (limited) return limited;
 
-    const { puzzleToken } = await request.json();
+    const { puzzleToken, playId, mode } = await request.json();
 
     const secret = await getTokenSecret();
     if (!secret) {
@@ -26,6 +27,8 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    logReveal({ playId, puzzle, mode: mode === 'easy' ? 'easy' : 'hard' });
 
     return NextResponse.json({ success: true, solution: puzzle.solution });
   } catch (error) {

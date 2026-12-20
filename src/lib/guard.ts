@@ -26,6 +26,8 @@ export const RATE_LIMITS = {
   reveal: { limit: 30, windowMs: 60_000 },
   rate: { limit: 10, windowMs: 60_000 },
   daily: { limit: 60, windowMs: 60_000 },
+  flag: { limit: 20, windowMs: 60_000 },
+  admin: { limit: 10, windowMs: 60_000 },
 } as const;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;
@@ -82,6 +84,7 @@ export const LIMITS = {
   historyEntries: 60,
   historyAnswer: 20,
   ratingFeedback: 1000,
+  flagNote: 500,
 } as const;
 
 /** Trimmed string, or null if the value is not a non-empty string. */

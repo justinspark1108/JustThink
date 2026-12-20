@@ -73,14 +73,23 @@ export type HostResult =
   | { ok: true; answer: GameAnswer; hint: string | null }
   | { ok: false; status: number; error: string };
 
-export function hostSystemPrompt(mode: HostMode, scenario: string, solution: string, history: { question: string; answer: string }[]): string {
+export function hostSystemPrompt(
+  mode: HostMode,
+  scenario: string,
+  solution: string,
+  history: { question: string; answer: string }[],
+  lessons = '',
+): string {
   const historyText = history.length > 0
     ? history.map(h => `Q: ${h.question}\nA: ${h.answer}`).join('\n')
     : 'None yet';
-  return (mode === 'easy' ? EASY_SYSTEM_PROMPT : HARD_SYSTEM_PROMPT)
+  const prompt = (mode === 'easy' ? EASY_SYSTEM_PROMPT : HARD_SYSTEM_PROMPT)
     .replace('{scenario}', () => scenario)
     .replace('{solution}', () => solution)
     .replace('{history}', () => historyText);
+  // Past answers players reported as wrong (see learning.ts), so the host
+  // doesn't repeat the same kind of mistake.
+  return lessons ? `${prompt}\n\n${lessons}` : prompt;
 }
 
 /** Answer one player question with the model configured for the "check" role. */
@@ -90,11 +99,13 @@ export async function answerQuestion(input: {
   solution: string;
   question: string;
   history: { question: string; answer: string }[];
+  /** Corrections from past games; see getHostLessons(). */
+  lessons?: string;
 }): Promise<HostResult> {
   const isEasy = input.mode === 'easy';
   const result = await chatCompletion({
     role: 'check',
-    system: hostSystemPrompt(input.mode, input.scenario, input.solution, input.history),
+    system: hostSystemPrompt(input.mode, input.scenario, input.solution, input.history, input.lessons),
     user: input.question,
     temperature: 0.1,
     // Headroom so a model that thinks briefly isn't cut off before it answers.

@@ -44,6 +44,8 @@ export interface PromptOptions {
   tone?: Tone;
   /** Twist types used recently; the model should pick a different one. */
   avoidTwistTypes?: TwistType[];
+  /** Lessons from real players' results (see learning.ts), added to any prompt version. */
+  playerFeedback?: string;
 }
 
 export interface PromptVersion {

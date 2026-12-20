@@ -8,6 +8,10 @@ export interface ChatMessage {
   id: string;
   type: 'question' | 'answer' | 'error' | 'hint';
   content: string;
+  /** For answers: the server's id for this question, used to report a wrong answer. */
+  eventId?: string;
+  /** For answers: what the player reported it should have been. */
+  flagged?: string;
 }
 
 export interface SolutionResult {
@@ -19,6 +23,8 @@ export interface SolutionResult {
 
 /** Everything needed to resume a puzzle where the player left off. */
 export interface SavedGame {
+  /** Random id for this game in the server's game log. Older saves have none. */
+  playId?: string;
   mode: GameMode;
   messages: ChatMessage[];
   history: { question: string; answer: string }[];
