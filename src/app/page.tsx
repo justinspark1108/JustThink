@@ -4,10 +4,10 @@ import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ThemeToggle } from '@/components/theme-toggle';
 import { PuzzleGame, type GamePuzzle, type GameFinish } from '@/components/game/puzzle-game';
 import { ShareCard } from '@/components/game/share-card';
-import { Brain, Loader2, AlertTriangle, CalendarDays, Flame, CheckCircle2, Flag, PlayCircle } from 'lucide-react';
+import { Loader2, AlertTriangle, CalendarDays, Flame, CheckCircle2, Flag, PlayCircle } from 'lucide-react';
+import { LogoMark } from '@/components/logo-mark';
 import { cn } from '@/lib/utils';
 import {
   currentStreak,
@@ -148,17 +148,16 @@ export default function Home() {
       <header className="border-b border-border/40 backdrop-blur-sm bg-background/80 sticky top-0 z-50">
         <div className="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
           <button type="button" className="flex items-center gap-2" onClick={exitToHome}>
-            <Brain className="h-7 w-7 text-primary" />
-            <h1 className="text-xl font-bold tracking-tight">just think</h1>
+            <LogoMark className="h-7 w-7 text-primary" />
+            <h1 className="text-xl font-semibold tracking-tight">Just Think</h1>
           </button>
           <div className="flex items-center gap-3">
             {streak > 0 && (
               <Badge variant="secondary" className="gap-1" title="Daily streak">
-                <Flame className="h-3.5 w-3.5 text-orange-500" />
+                <Flame className="h-3.5 w-3.5 text-primary" />
                 {streak}
               </Badge>
             )}
-            <ThemeToggle />
           </div>
         </div>
       </header>
@@ -215,7 +214,7 @@ export default function Home() {
             <div className="text-center space-y-3 pt-4">
               <div className="flex justify-center mb-2">
                 <div className="p-4 rounded-full bg-primary/10">
-                  <Brain className="h-14 w-14 text-primary" />
+                  <LogoMark className="h-14 w-14 text-primary" />
                 </div>
               </div>
               <h2 className="text-3xl font-bold">One mystery a day</h2>
@@ -289,7 +288,7 @@ export default function Home() {
                           <span className="text-muted-foreground">{formatDate(entry.date)}</span>
                           <span className="text-xs capitalize text-muted-foreground">· {entry.theme}</span>
                         </span>
-                        {status === 'solved' && <CheckCircle2 className="h-4 w-4 text-green-500" />}
+                        {status === 'solved' && <CheckCircle2 className="h-4 w-4 text-primary" />}
                         {status === 'gave-up' && <Flag className="h-4 w-4 text-muted-foreground" />}
                         {status === 'in-progress' && <span className="text-xs text-muted-foreground">In progress</span>}
                       </button>
