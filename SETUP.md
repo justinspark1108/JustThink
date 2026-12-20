@@ -16,21 +16,23 @@ An AI-powered lateral thinking puzzle game where players ask yes/no questions to
 - TypeScript
 - Tailwind CSS
 - shadcn/ui components
-- Z.ai SDK for AI capabilities
+- Prisma with Postgres
+- Anthropic, DeepSeek or any OpenAI-compatible model
 
 ## Setup for Development
 
 ### Prerequisites
 
 - Node.js 20+ or Bun
-- Z.ai API credentials
+- An API key for at least one AI provider (DeepSeek is the default)
+- Postgres (see "Local development" below)
 
 ### Installation
 
 1. Clone the repository:
 ```bash
 git clone <your-repo-url>
-cd just-think
+cd JustThink
 ```
 
 2. Install dependencies:
@@ -38,20 +40,14 @@ cd just-think
 bun install
 ```
 
-3. Create your API config file:
+3. Create your `.env` file and add your keys (see "AI Models" below):
 ```bash
-cp .z-ai-config.example .z-ai-config
+cp .env.example .env
 ```
 
-4. Edit `.z-ai-config` with your Z.ai credentials:
-```json
-{
-  "baseUrl": "YOUR_API_BASE_URL",
-  "apiKey": "YOUR_API_KEY",
-  "token": "YOUR_X_TOKEN",
-  "userId": "YOUR_USER_ID",
-  "chatId": "YOUR_CHAT_ID"
-}
+4. Create the database tables:
+```bash
+bunx prisma db push
 ```
 
 5. Run the development server:
@@ -92,7 +88,7 @@ Each job picks its own model from environment variables, so you can swap models 
 
 Recommended for answering players, measured in the prompt lab review: `AI_CHECK_MODEL=deepseek:deepseek-flash` with `AI_CHECK_OPTIONS={"thinking":{"type":"disabled"}}`. It agreed with a human host on 47 of 54 answers (Opus: 45), and with thinking left on it sometimes ran out of tokens before answering.
 
-A job without its own variable uses `AI_MODEL`, and then `zai:$ZAI_MODEL` (default `glm-4-plus`). With none of these set, the app behaves exactly as before.
+A job without its own variable uses `AI_MODEL`, and then `deepseek:deepseek-flash`.
 
 Keys, set only as environment variables:
 
@@ -100,7 +96,6 @@ Keys, set only as environment variables:
 |---|---|
 | `anthropic` | `ANTHROPIC_API_KEY` |
 | `deepseek` | `DEEPSEEK_API_KEY`, optional `DEEPSEEK_BASE_URL` |
-| `zai` | `ZAI_BASE_URL` + `ZAI_API_KEY`, or `.z-ai-config` |
 | `openai` | `OPENAI_API_KEY`, plus `OPENAI_BASE_URL` for any other OpenAI-compatible host |
 
 Optional tuning per job: `AI_GENERATE_EFFORT` (and `_JUDGE_`, `_CHECK_`) sets Claude's effort (`low` to `max`; defaults are high, medium and low). `AI_CHECK_OPTIONS` takes JSON that is merged into OpenAI-compatible requests. If the host model thinks before answering (DeepSeek may), set `{"thinking":{"type":"disabled"}}` so players get fast answers; an empty reply is reported as an error rather than counted as "not relevant".
@@ -108,15 +103,6 @@ Optional tuning per job: `AI_GENERATE_EFFORT` (and `_JUDGE_`, `_CHECK_`) sets Cl
 Set `PUZZLE_TOKEN_SECRET` to any long random string. It seals puzzle solutions so they never reach the browser. Without it, the app falls back to an API key, and changing that key ends puzzles in progress.
 
 Before switching models in production, try them in the prompt lab (`scripts/puzzle-lab/README.md`), including the review page that compares host answers with yours.
-
-## API Rate Limits
-
-The Z.ai API has the following rate limits:
-- 2 requests per second (QPS)
-- 10 requests per 10 minutes per IP
-- 300 requests per day
-
-For production use, consider requesting higher limits from Z.ai.
 
 ## Puzzle Quality Rules
 
@@ -137,7 +123,7 @@ The puzzle generation follows these rules to ensure quality:
 2. Connect Vercel to your repo
 3. Add a Postgres database: in the Vercel project, open **Storage → Create Database** and pick **Neon** (free tier is plenty). Connect it to the project; this sets `DATABASE_URL` for you.
 4. Set environment variables (Project → Settings → Environment Variables):
-   - `ZAI_BASE_URL`, `ZAI_API_KEY` (from your `.z-ai-config`)
+   - An AI provider key, e.g. `DEEPSEEK_API_KEY`, plus the model variables from "AI Models" above
    - `CRON_SECRET`: any long random string (e.g. `openssl rand -hex 32`). Vercel sends it to the cron job so nobody else can trigger generation.
    - Optional: `PUZZLE_TOKEN_SECRET`, `DAILY_TIMEZONE` (default `America/New_York`), `DAILY_LAUNCH_DATE` (date of puzzle #1, default `2026-12-05`)
 5. Create the tables once, from your machine, using the database URL from Vercel:
@@ -173,7 +159,7 @@ In development, `/api/cron/daily` works without `CRON_SECRET`.
 ## Notes for AI Agents
 
 When working on this project:
-- The `.z-ai-config` file contains sensitive API credentials - never commit it
-- Use the `.z-ai-config.example` as a template
-- The API has rate limits - test sparingly
+- API keys live only in environment variables (`.env` locally) - never commit them
+- Use `.env.example` as a template
+- AI calls cost money and have rate limits - test sparingly
 - Puzzle quality is critical - follow the 6 rules above

@@ -10,13 +10,11 @@
 //   AI_GENERATE_MODEL=anthropic:claude-opus-5-5
 //   AI_JUDGE_MODEL=deepseek:deepseek-v4-pro
 //   AI_CHECK_MODEL=deepseek:deepseek-flash
-// A role with no variable uses AI_MODEL, and then Z.ai with ZAI_MODEL (the old behaviour),
-// so an existing deployment keeps working unchanged.
+// A role with no variable uses AI_MODEL, and then DEEPSEEK_DEFAULT_MODEL below.
 //
 // Providers and their keys (environment only, never in code):
 //   anthropic  ANTHROPIC_API_KEY
 //   deepseek   DEEPSEEK_API_KEY   (DEEPSEEK_BASE_URL, default https://api.deepseek.com)
-//   zai        ZAI_BASE_URL + ZAI_API_KEY, or .z-ai-config
 //   openai     OPENAI_API_KEY     (OPENAI_BASE_URL for any other OpenAI-compatible host)
 //
 // Per-role tuning, optional:
@@ -25,12 +23,10 @@
 //                      e.g. AI_CHECK_OPTIONS={"thinking":{"type":"disabled"}} so a
 //                      thinking model answers players straight away
 
-import { getAIConfig } from '@/lib/config';
-
 export type AIRole = 'generate' | 'judge' | 'check';
 export const AI_ROLES: AIRole[] = ['generate', 'judge', 'check'];
 
-export const PROVIDERS = ['anthropic', 'deepseek', 'zai', 'openai'] as const;
+export const PROVIDERS = ['anthropic', 'deepseek', 'openai'] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
 export interface ChatOptions {
@@ -56,11 +52,14 @@ export type ChatResult =
 // less when judging, as little as possible when answering a player.
 const DEFAULT_EFFORT: Record<AIRole, string> = { generate: 'high', judge: 'medium', check: 'low' };
 
+/** Used by any role that has no model variable set. */
+export const DEFAULT_MODEL = 'deepseek:deepseek-flash';
+
 /** "provider:model" for a role, from the environment. */
 export function modelSpecFor(role: AIRole): string {
   return process.env[`AI_${role.toUpperCase()}_MODEL`]
     || process.env.AI_MODEL
-    || `zai:${process.env.ZAI_MODEL || 'glm-4-plus'}`;
+    || DEFAULT_MODEL;
 }
 
 export function parseModelSpec(spec: string): { provider: Provider; model: string } | null {
@@ -118,10 +117,6 @@ export async function chatWithModel(spec: string, opts: ChatOptions, tuning: Tun
 
 async function openAICompatibleEndpoint(provider: Exclude<Provider, 'anthropic'>) {
   switch (provider) {
-    case 'zai': {
-      const config = await getAIConfig();
-      return config ? { baseUrl: config.baseUrl, apiKey: config.apiKey } : null;
-    }
     case 'deepseek': {
       const apiKey = process.env.DEEPSEEK_API_KEY;
       return apiKey ? { baseUrl: process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com', apiKey } : null;

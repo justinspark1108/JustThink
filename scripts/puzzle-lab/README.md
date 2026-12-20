@@ -5,12 +5,12 @@ A quick loop for improving the puzzle generator prompt: generate puzzles from on
 ## Run it
 
 ```bash
-# Compare prompt versions: 4 puzzles per theme each, Z.ai writes, Claude judges
-ZAI_API_KEY=... ZAI_BASE_URL=... ANTHROPIC_API_KEY=... \
-  bun run lab --prompts v1,v3 --gen zai:glm-4.6 --judge anthropic:claude-opus-5-5
+# Compare prompt versions: 4 puzzles per theme each, DeepSeek writes, Claude judges
+DEEPSEEK_API_KEY=... ANTHROPIC_API_KEY=... \
+  bun run lab --prompts v1,v3 --gen deepseek:deepseek-flash --judge anthropic:claude-opus-5-5
 
 # Also have a cheaper model play each puzzle with yes/no questions (the judge hosts)
-bun run lab --prompts v3 --gen zai:glm-4.6 --judge anthropic:claude-opus-5-5 --solver anthropic:claude-haiku-5-5
+bun run lab --prompts v3 --gen deepseek:deepseek-flash --judge anthropic:claude-opus-5-5 --solver anthropic:claude-haiku-5-5
 
 # Score puzzles that came from somewhere else (a JSON file of entries)
 bun run lab --import puzzles.json --judge anthropic:claude-opus-5-5
@@ -21,7 +21,7 @@ bun run lab --rerender lab-runs/<run>/run.json --ratings ratings.json
 # Review page: puzzle + solution + realistic player questions answered by each host model.
 # You mark keep/fix/drop, comment, and pick what you'd answer; agreement per model updates live.
 bun run lab --review lab-runs/<run>/run.json --prompts v3 \
-  --answerers deepseek:deepseek-flash,zai:glm-4-plus --questioner anthropic:claude-opus-5-5
+  --answerers deepseek:deepseek-flash,anthropic:claude-haiku-5-5 --questioner anthropic:claude-opus-5-5
 
 # Turn the review you copied from that page into review.md, with agreement per model
 bun run lab --review lab-runs/<run>/review-run.json --feedback my-review.json
@@ -33,7 +33,7 @@ Each run writes `lab-runs/<timestamp>/report.html`, `report.md` and `run.json` (
 
 Models are named `provider:model`:
 
-The lab calls models through the app's own AI layer (`src/lib/ai.ts`), with the same providers and keys as the app: `anthropic`, `deepseek`, `zai` and `openai` (see "AI Models" in `SETUP.md`). `LAB_CLAUDE_EFFORT` sets Claude's effort in the lab (default `high`).
+The lab calls models through the app's own AI layer (`src/lib/ai.ts`), with the same providers and keys as the app: `anthropic`, `deepseek` and `openai` (see "AI Models" in `SETUP.md`). `LAB_CLAUDE_EFFORT` sets Claude's effort in the lab (default `high`).
 
 Use a different model to judge than to generate. A model grading its own puzzles is generous.
 
