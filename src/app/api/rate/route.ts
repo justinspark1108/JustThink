@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { rateLimit, cleanText, LIMITS } from '@/lib/guard';
+import { isPlayId } from '@/lib/game-log';
 
 const MAX_ID = 64;
 const MAX_SCENARIO = 2000;
@@ -47,6 +48,7 @@ export async function POST(request: NextRequest) {
         theme,
         rating,
         feedback,
+        playId: isPlayId(body.playId) ? body.playId : null,
       },
     });
 

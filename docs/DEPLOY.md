@@ -68,6 +68,35 @@ Variables (Variables tab):
 After that it runs by itself at noon and 6 pm New York time. The second run is a retry and
 does nothing if the puzzles already exist.
 
+## 4. Player games and the admin page
+
+Every game is saved to the database as it's played: each question with the AI's answer,
+hints, guesses with their scores, and give-ups. Players can tap the small flag next to an
+answer to report that it was wrong and say what it should have been.
+
+1. Add `ADMIN_PASSWORD` (any password you like) to the Vercel environment variables and redeploy.
+2. Run the Daily puzzle workflow once (or wait for the next scheduled run). It creates the new
+   tables. Until then the game still works; games just aren't saved.
+3. Open `/admin` on your site and sign in.
+
+On `/admin` you can see per-puzzle stats (games, solve rate, questions to solve, stars),
+read any game's transcript, confirm or dismiss reported answers, mark a puzzle Great / OK /
+Bad with a note, and download everything as JSON.
+
+### How the AI learns from it
+
+- **Puzzle writer and judge.** Each nightly run shows the writer up to 3 earlier puzzles players
+  loved and 3 they didn't, with why. The judge sees the same lessons. Your Great / Bad verdict
+  always counts. Otherwise a puzzle counts once `LEARN_MIN_PLAYS` games (default 3) are finished:
+  "avoid" for low stars, under 20% solved, or solved by everyone in under 6 questions; "more like
+  this" for 4+ stars. The exact text appears at the bottom of `/admin` and on each puzzle's page.
+- **Yes/no host.** Reported answers you confirm become corrections in the host's instructions
+  right away. Reports you don't review count after `FLAG_AUTO_ACCEPT_DAYS` days (default 3;
+  `off` to only use confirmed ones). Dismissed reports never count.
+
+Optional switches: `GAME_LOG=off` stops saving games, `HOST_LESSONS=off` stops the host
+corrections, `LEARN_LOOKBACK_DAYS` (default 90) limits how far back lessons come from.
+
 ## Switching the writer to Opus
 
 Add the `ANTHROPIC_API_KEY` secret, then set these repository variables:

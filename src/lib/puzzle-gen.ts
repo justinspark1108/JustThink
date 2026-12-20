@@ -64,7 +64,7 @@ export async function generatePuzzle(
   const prompt = getPromptVersion();
   const result = await chatCompletion({
     role: 'generate',
-    system: prompt.system(theme, opts.avoid ?? [], opts),
+    system: prompt.system(theme, opts.avoid ?? [], opts) + (opts.playerFeedback ? `\n\n${opts.playerFeedback}` : ''),
     user: prompt.user(theme, opts.seed, opts),
     temperature: opts.temperature ?? 0.8,
     // Thinking counts toward this cap; the daily job raises it with AI_GENERATE_MAX_TOKENS.
@@ -106,7 +106,7 @@ Set "fatalFlaw" to true if the scenario contradicts the solution, the solution i
 Return ONLY valid JSON, no markdown fences:
 {"evaluations": [{"index": 0, "score": 0-100, "fatalFlaw": false, "notes": "one or two sentences"}]}`;
 
-async function judgeCandidates(candidates: GeneratedPuzzle[], difficulty?: Difficulty): Promise<JudgedCandidate[]> {
+async function judgeCandidates(candidates: GeneratedPuzzle[], difficulty?: Difficulty, playerFeedback?: string): Promise<JudgedCandidate[]> {
   const listing = (difficulty ? `Target difficulty: ${difficulty}. Prefer the candidate that fits it.\n\n` : '') + candidates
     .map((c, i) => `CANDIDATE ${i}\nScenario: ${c.scenario}\nSolution: ${c.solution}`)
     .join('\n\n');
@@ -115,7 +115,9 @@ async function judgeCandidates(candidates: GeneratedPuzzle[], difficulty?: Diffi
 
   const result = await chatCompletion({
     role: 'judge',
-    system: JUDGE_PROMPT,
+    system: playerFeedback
+      ? `${JUDGE_PROMPT}\n\nWhen scoring, weigh these lessons from how real players got on with earlier puzzles:\n\n${playerFeedback}`
+      : JUDGE_PROMPT,
     user: listing,
     temperature: 0.1,
     maxTokens: envNumber('AI_JUDGE_MAX_TOKENS', 4000),
@@ -175,7 +177,7 @@ export async function generateBestPuzzle(
   }
 
   const judged = generated.length > 1
-    ? await judgeCandidates(generated, opts.difficulty)
+    ? await judgeCandidates(generated, opts.difficulty, opts.playerFeedback)
     : generated.map(c => ({ ...c, score: null, fatalFlaw: false, notes: '' }));
 
   // Repeating a recent twist type counts against a candidate, after fatal flaws.

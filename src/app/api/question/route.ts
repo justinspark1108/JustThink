@@ -3,6 +3,8 @@ import { getTokenSecret } from '@/lib/config';
 import { answerQuestion } from '@/lib/host';
 import { openPuzzle } from '@/lib/puzzle-token';
 import { rateLimit, cleanText, tooLong, parseAnswer, LIMITS } from '@/lib/guard';
+import { logQuestion } from '@/lib/game-log';
+import { getHostLessons } from '@/lib/learning';
 
 export async function POST(request: NextRequest) {
   try {
@@ -41,6 +43,7 @@ export async function POST(request: NextRequest) {
       );
     }
     const { scenario, solution } = puzzle;
+    const lessons = await getHostLessons();
 
     // Only keep well-formed, bounded entries; the most recent ones matter most.
     const history = (Array.isArray(conversationHistory) ? conversationHistory : [])
@@ -53,7 +56,7 @@ export async function POST(request: NextRequest) {
         answer: parseAnswer(h.answer.slice(0, LIMITS.historyAnswer)),
       }));
 
-    const result = await answerQuestion({ mode, scenario, solution, question, history });
+    const result = await answerQuestion({ mode, scenario, solution, question, history, lessons });
     if (!result.ok) {
       return NextResponse.json(
         { success: false, error: 'The AI service returned an error. Please try again.' },
@@ -61,9 +64,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return mode === 'easy'
-      ? NextResponse.json({ success: true, answer: result.answer, hint: result.hint })
-      : NextResponse.json({ success: true, answer: result.answer });
+    const hint = mode === 'easy' ? result.hint : null;
+    const eventId = logQuestion({ playId: body.playId, puzzle, mode, question, answer: result.answer, hint });
+
+    return NextResponse.json({
+      success: true,
+      answer: result.answer,
+      ...(mode === 'easy' ? { hint } : {}),
+      ...(eventId ? { eventId } : {}),
+    });
 
   } catch (error) {
     console.error('Question answering error:', error);
