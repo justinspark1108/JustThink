@@ -339,9 +339,9 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
 
   const getAnswerColor = (answer: string) => {
     switch (answer) {
-      case 'YES': return 'bg-green-500/10 text-green-400 border-green-500/20';
-      case 'NO': return 'bg-red-500/10 text-red-400 border-red-500/20';
-      case 'NOT RELEVANT': return 'bg-muted text-muted-foreground border-border';
+      case 'YES': return 'bg-primary/15 text-[var(--amber-glow)] border-primary/40';
+      case 'NO': return 'bg-muted text-foreground border-border';
+      case 'NOT RELEVANT': return 'bg-transparent text-muted-foreground border-dashed border-border';
       default: return '';
     }
   };
