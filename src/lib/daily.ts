@@ -7,6 +7,7 @@ import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { THEMES, generateBestPuzzle, type PuzzleTheme } from '@/lib/puzzle-gen';
 import { isTwistType, type Difficulty, type Tone, type TwistType } from '@/lib/puzzle-prompts';
+import { buildGeneratorFeedback } from '@/lib/learning';
 
 export const DAILY_TIMEZONE = process.env.DAILY_TIMEZONE || 'America/New_York';
 /** Date of puzzle #1. Earlier dates are never served. */
@@ -108,12 +109,18 @@ export async function getOrCreateDailyPuzzle(key: string) {
 
   const theme = themeForDate(key);
   const difficulty = difficultyForDate(key, theme);
+  // What players thought of earlier puzzles. Never blocks generation.
+  const playerFeedback = await buildGeneratorFeedback().catch(error => {
+    console.error('Could not load player feedback:', error);
+    return '';
+  });
   const { chosen, candidates } = await generateBestPuzzle(theme, {
     count: 3,
     avoid: recent.map(r => r.scenario),
     difficulty,
     tone: toneForDate(key, theme),
     avoidTwistTypes,
+    playerFeedback: playerFeedback || undefined,
   });
 
   try {
@@ -129,6 +136,7 @@ export async function getOrCreateDailyPuzzle(key: string) {
         judgeScore: chosen.score,
         judgeNotes: chosen.notes || null,
         candidates: candidates as unknown as Prisma.InputJsonValue,
+        feedbackUsed: playerFeedback || null,
       },
     });
     return { puzzle, created: true };

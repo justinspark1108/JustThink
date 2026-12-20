@@ -3,6 +3,7 @@ import { getTokenSecret } from '@/lib/config';
 import { chatCompletion } from '@/lib/ai';
 import { openPuzzle } from '@/lib/puzzle-token';
 import { rateLimit, cleanText, tooLong, LIMITS } from '@/lib/guard';
+import { logGuess } from '@/lib/game-log';
 
 export async function POST(request: NextRequest) {
   try {
@@ -139,6 +140,16 @@ IMPORTANT:
     } else {
       status = 'incorrect';
     }
+
+    logGuess({
+      playId: body.playId,
+      puzzle,
+      mode: body.mode === 'easy' ? 'easy' : 'hard',
+      guess: userSolution,
+      status,
+      accuracy: evaluation.accuracy,
+      feedback: evaluation.feedback,
+    });
 
     return NextResponse.json({
       success: true,

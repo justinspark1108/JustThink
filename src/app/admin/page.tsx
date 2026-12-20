@@ -1,0 +1,207 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { db } from '@/lib/db';
+import { adminConfigured, isAdmin } from '@/lib/admin-auth';
+import {
+  MIN_PLAYS, PLAYED, buildGeneratorFeedback, getHostCorrections, getPuzzleStats, hostLessonsText, verdictFor,
+} from '@/lib/learning';
+import { logout, reviewFlag } from './actions';
+import { LoginForm } from './login-form';
+import { AnswerBadge, LessonBadge, OutcomeBadge, Pre, Section, Stat, pct, when } from './ui';
+
+export const dynamic = 'force-dynamic';
+
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ signin?: string; error?: string }> }) {
+  if (!(await isAdmin())) {
+    // To anyone not signed in, /admin looks like any missing page. The sign-in
+    // box only appears at /admin?signin, so players never see a hint of it.
+    const { signin, error } = await searchParams;
+    if (signin === undefined || !adminConfigured()) notFound();
+    return <LoginForm configured error={error === '1'} />;
+  }
+
+  const since = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
+  const [stats, openFlags, recent, totals, feedback, corrections] = await Promise.all([
+    getPuzzleStats({ sinceDate: since }),
+    db.gameEvent.findMany({
+      where: { flagStatus: 'open' },
+      orderBy: { flaggedAt: 'desc' },
+      take: 50,
+      select: {
+        id: true, text: true, answer: true, flaggedAnswer: true, flagNote: true, flaggedAt: true, playId: true,
+        play: { select: { scenario: true, puzzleDate: true } },
+      },
+    }),
+    db.gamePlay.findMany({
+      where: { ...PLAYED },
+      orderBy: { updatedAt: 'desc' },
+      take: 30,
+      select: { id: true, puzzleDate: true, theme: true, mode: true, outcome: true, questions: true, guesses: true, bestAccuracy: true, updatedAt: true },
+    }),
+    db.gamePlay.groupBy({
+      by: ['outcome'],
+      where: { ...PLAYED },
+      _count: { _all: true },
+    }),
+    buildGeneratorFeedback(),
+    getHostCorrections(),
+  ]);
+
+  const count = (o: string) => totals.find(t => t.outcome === o)?._count._all ?? 0;
+  const games = totals.reduce((s, t) => s + t._count._all, 0);
+  const finished = count('solved') + count('gave_up');
+  const hostLessons = hostLessonsText(corrections);
+
+  return (
+    <>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Player games</h1>
+        <div className="flex gap-2">
+          <Button asChild variant="outline" size="sm"><a href="/api/admin/export">Download all data (JSON)</a></Button>
+          <form action={logout}><Button variant="ghost" size="sm">Sign out</Button></form>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Games played" value={games} />
+        <Stat label="Solved" value={count('solved')} />
+        <Stat label="Solve rate" value={pct(finished ? count('solved') / finished : null)} />
+        <Stat label="Wrong answers to review" value={openFlags.length} />
+      </div>
+
+      <Section
+        title="Daily puzzles"
+        description={`Last 60 days. A puzzle becomes a "more like this" or "avoid" example once ${MIN_PLAYS()} games are finished or a few people rate it. Your own verdict always wins. Click a date to review it.`}
+      >
+        {stats.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No daily puzzles yet.</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>Theme</TableHead>
+                <TableHead className="text-right">Judge</TableHead>
+                <TableHead className="text-right">Games</TableHead>
+                <TableHead className="text-right">Solved</TableHead>
+                <TableHead className="text-right">Avg Qs</TableHead>
+                <TableHead className="text-right">Stars</TableHead>
+                <TableHead className="text-right">Flags</TableHead>
+                <TableHead>Learning</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {stats.map(s => {
+                const v = verdictFor(s);
+                return (
+                  <TableRow key={s.date}>
+                    <TableCell>
+                      <Link href={`/admin/puzzle/${s.date}`} className="font-medium hover:underline">#{s.number} · {s.date}</Link>
+                    </TableCell>
+                    <TableCell className="capitalize">{s.theme}</TableCell>
+                    <TableCell className="text-right">{s.judgeScore ?? '–'}</TableCell>
+                    <TableCell className="text-right">{s.plays}</TableCell>
+                    <TableCell className="text-right">{pct(s.solveRate)}</TableCell>
+                    <TableCell className="text-right">{s.avgQuestionsToSolve ?? '–'}</TableCell>
+                    <TableCell className="text-right">{s.avgRating !== null ? `${s.avgRating} (${s.ratings})` : '–'}</TableCell>
+                    <TableCell className="text-right">{s.openFlags || ''}</TableCell>
+                    <TableCell><LessonBadge lesson={v.lesson} byOwner={v.byOwner} /></TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </Section>
+
+      <Section
+        title="Answers players say were wrong"
+        description="Confirm the ones where the host really got it wrong; they become corrections for the host right away. Ones you leave are used after a few days; dismissed ones never."
+      >
+        {openFlags.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing to review.</p>
+        ) : (
+          <div className="space-y-3">
+            {openFlags.map(f => (
+              <div key={f.id} className="rounded-lg border p-3 space-y-2">
+                <p className="text-xs text-muted-foreground line-clamp-2">
+                  {f.play.puzzleDate ? `${f.play.puzzleDate}: ` : 'Free play: '}{f.play.scenario}
+                </p>
+                <p className="text-sm font-medium">“{f.text}”</p>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  Host said <AnswerBadge answer={f.answer} /> player says <AnswerBadge answer={f.flaggedAnswer} />
+                  {f.flagNote && <span className="text-muted-foreground">“{f.flagNote}”</span>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <form action={reviewFlag}>
+                    <input type="hidden" name="id" value={f.id} />
+                    <input type="hidden" name="status" value="confirmed" />
+                    <Button size="sm">Host was wrong</Button>
+                  </form>
+                  <form action={reviewFlag}>
+                    <input type="hidden" name="id" value={f.id} />
+                    <input type="hidden" name="status" value="dismissed" />
+                    <Button size="sm" variant="outline">Host was right</Button>
+                  </form>
+                  <Link href={`/admin/game/${f.playId}`} className="text-xs text-muted-foreground hover:underline">See the whole game</Link>
+                  {f.flaggedAt && <span className="text-xs text-muted-foreground">{when(f.flaggedAt)}</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section title="Recent games">
+        {recent.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No games yet. Games are saved from the moment this update goes live.</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>When</TableHead>
+                <TableHead>Puzzle</TableHead>
+                <TableHead>Mode</TableHead>
+                <TableHead>Result</TableHead>
+                <TableHead className="text-right">Questions</TableHead>
+                <TableHead className="text-right">Guesses</TableHead>
+                <TableHead className="text-right">Best guess</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {recent.map(g => (
+                <TableRow key={g.id}>
+                  <TableCell><Link href={`/admin/game/${g.id}`} className="hover:underline">{when(g.updatedAt)}</Link></TableCell>
+                  <TableCell className="capitalize">{g.puzzleDate ?? `free play (${g.theme})`}</TableCell>
+                  <TableCell className="capitalize">{g.mode}</TableCell>
+                  <TableCell><OutcomeBadge outcome={g.outcome} /></TableCell>
+                  <TableCell className="text-right">{g.questions}</TableCell>
+                  <TableCell className="text-right">{g.guesses}</TableCell>
+                  <TableCell className="text-right">{g.bestAccuracy !== null ? `${g.bestAccuracy}%` : '–'}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </Section>
+
+      <Section
+        title="What the AI is learning"
+        description="Exactly what goes into tomorrow's puzzle generator and judge, and into the yes/no host's instructions on every question."
+      >
+        <div className="space-y-4">
+          <div>
+            <h3 className="mb-1 text-sm font-medium">Puzzle generator and judge</h3>
+            {feedback ? <Pre>{feedback}</Pre> : <p className="text-sm text-muted-foreground">Nothing yet. Mark puzzles great or bad, or wait for enough games.</p>}
+          </div>
+          <div>
+            <h3 className="mb-1 text-sm font-medium">Yes/no host</h3>
+            {hostLessons ? <Pre>{hostLessons}</Pre> : <p className="text-sm text-muted-foreground">No corrections yet.</p>}
+          </div>
+        </div>
+      </Section>
+    </>
+  );
+}

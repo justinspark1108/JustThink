@@ -33,6 +33,11 @@ model DailyPuzzle {
   judgeNotes String?
   /// All generated candidates and their scores, for later review.
   candidates Json?
+  /// Lessons from players' results that the generator and judge saw (see src/lib/learning.ts).
+  feedbackUsed String?
+  /// Your own call on the review page: great | ok | bad. Outweighs player stats.
+  ownerVerdict String?
+  ownerNote    String?
   createdAt  DateTime @default(now())
 }
 
@@ -43,7 +48,64 @@ model PuzzleRating {
   theme     String
   rating    Int
   feedback  String?
+  /// The game this rating came from, when known.
+  playId    String?
   createdAt DateTime @default(now())
 
   @@index([puzzleId])
+}
+
+/// One player's game of one puzzle. Written by the API routes as the game is
+/// played, so it can't be faked by editing the browser's saved progress.
+model GamePlay {
+  /// Random id made by the browser when the game starts.
+  id           String      @id
+  /// daily-YYYY-MM-DD for daily puzzles, otherwise the free-play puzzle id.
+  puzzleId     String
+  /// Set for daily puzzles.
+  puzzleDate   String?
+  theme        String
+  scenario     String
+  /// easy | hard
+  mode         String
+  /// playing | solved | gave_up
+  outcome      String      @default("playing")
+  questions    Int         @default(0)
+  hints        Int         @default(0)
+  guesses      Int         @default(0)
+  bestAccuracy Int?
+  startedAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  finishedAt   DateTime?
+  events       GameEvent[]
+
+  @@index([puzzleId])
+  @@index([puzzleDate])
+  @@index([startedAt])
+}
+
+/// A question (with the AI host's answer), a guess (with its score) or a give-up.
+model GameEvent {
+  id            String    @id
+  playId        String
+  play          GamePlay  @relation(fields: [playId], references: [id], onDelete: Cascade)
+  /// question | guess | reveal
+  kind          String
+  /// The question or the guess.
+  text          String?
+  /// The host's YES / NO / NOT RELEVANT, or the guess's correct / partial / incorrect.
+  answer        String?
+  hint          String?
+  accuracy      Int?
+  feedback      String?
+  /// Set when the player says the host's answer was wrong: what it should have been.
+  flaggedAnswer String?
+  flagNote      String?
+  /// open | confirmed | dismissed
+  flagStatus    String?
+  flaggedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([playId])
+  @@index([flagStatus])
 }

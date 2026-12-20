@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
-import { Brain, Send, HelpCircle, CheckCircle2, AlertCircle, XCircle, Loader2, Mic, MicOff, AlertTriangle, ArrowLeft, Star } from 'lucide-react';
+import { Brain, Send, HelpCircle, CheckCircle2, AlertCircle, XCircle, Loader2, Mic, MicOff, AlertTriangle, ArrowLeft, Star, Flag } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   loadGame,
@@ -50,11 +50,24 @@ interface PuzzleGameProps {
   renderFinished?: (result: GameFinish) => React.ReactNode;
 }
 
+function newPlayId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  // Fallback for old browsers: a random version-4 UUID.
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
 export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, onFinish, renderFinished }: PuzzleGameProps) {
   // Restore saved progress once, on first render.
   const [saved] = useState<SavedGame | null>(() => (persist ? loadGame(puzzle.id) : null));
 
   const [gameMode] = useState<GameMode>(saved?.mode ?? mode);
+  // Identifies this game in the server's game log (see /admin).
+  const [playId] = useState<string>(() => saved?.playId ?? newPlayId());
+  // The answer whose "that's wrong" picker is open.
+  const [flagOpen, setFlagOpen] = useState<string | null>(null);
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<Message[]>(saved?.messages ?? []);
   // Successful question/answer pairs only, sent to the AI as context.
@@ -102,10 +115,10 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
   useEffect(() => {
     if (!persist) return;
     saveGame(puzzle.id, {
-      mode: gameMode, messages, history, questionCount, guesses, solutionResult,
+      playId, mode: gameMode, messages, history, questionCount, guesses, solutionResult,
       revealedSolution, showSolution, gaveUp, ratingSubmitted,
     });
-  }, [persist, puzzle.id, gameMode, messages, history, questionCount, guesses, solutionResult, revealedSolution, showSolution, gaveUp, ratingSubmitted]);
+  }, [persist, puzzle.id, playId, gameMode, messages, history, questionCount, guesses, solutionResult, revealedSolution, showSolution, gaveUp, ratingSubmitted]);
 
   // Report the finish once (the parent records results / streaks).
   const reportedRef = useRef(false);
@@ -202,6 +215,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
           puzzleToken: puzzle.token,
           conversationHistory: history,
           mode: gameMode,
+          playId,
         }),
       });
 
@@ -210,7 +224,12 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
 
       if (data.success) {
         setHistory(prev => [...prev, { question: userQuestion, answer: data.answer }]);
-        setMessages(prev => [...prev, { id: `${questionId}-answer`, type: 'answer', content: data.answer }]);
+        setMessages(prev => [...prev, {
+          id: `${questionId}-answer`,
+          type: 'answer',
+          content: data.answer,
+          ...(typeof data.eventId === 'string' ? { eventId: data.eventId } : {}),
+        }]);
         setQuestionCount(prev => prev + 1);
 
         // In easy mode, show hint as a separate message if present
@@ -242,6 +261,8 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
         body: JSON.stringify({
           userSolution: solutionText.trim(),
           puzzleToken: puzzle.token,
+          playId,
+          mode: gameMode,
         }),
       });
 
@@ -279,7 +300,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
       const response = await fetch('/api/reveal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ puzzleToken: puzzle.token }),
+        body: JSON.stringify({ puzzleToken: puzzle.token, playId, mode: gameMode }),
       });
 
       const data = await response.json();
@@ -314,6 +335,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
           theme: puzzle.theme,
           rating: userRating,
           feedback: ratingFeedback.trim() || null,
+          playId,
         }),
       });
 
@@ -326,6 +348,29 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
       // Silent fail for ratings
     } finally {
       setIsSubmittingRating(false);
+    }
+  };
+
+  // Report that the host's answer was wrong, and what it should have been.
+  const flagAnswer = async (messageId: string, eventId: string, shouldBe: string) => {
+    setFlagOpen(null);
+    const mark = (flagged: string | undefined) =>
+      setMessages(prev => prev.map(m => (m.id === messageId ? { ...m, flagged } : m)));
+    mark(shouldBe);
+    try {
+      const response = await fetch('/api/flag', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playId, eventId, shouldBe }),
+      });
+      const data = await response.json();
+      if (!data.success) {
+        mark(undefined);
+        setError(data.error || 'Could not report that answer.');
+      }
+    } catch {
+      mark(undefined);
+      setError('Connection error. Please try again.');
     }
   };
 
@@ -453,12 +498,50 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                     )}
                   >
                     {msg.type === 'answer' && (
-                      <Badge
-                        variant="outline"
-                        className={cn('px-3 py-1.5 text-sm font-medium', getAnswerColor(msg.content))}
-                      >
-                        {msg.content}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge
+                          variant="outline"
+                          className={cn('px-3 py-1.5 text-sm font-medium', getAnswerColor(msg.content))}
+                        >
+                          {msg.content}
+                        </Badge>
+                        {msg.flagged ? (
+                          <span className="text-xs text-muted-foreground">
+                            Reported: should be {msg.flagged}. Thanks!
+                          </span>
+                        ) : msg.eventId && flagOpen === msg.id ? (
+                          <span className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                            Should be:
+                            {(['YES', 'NO', 'NOT RELEVANT'] as const)
+                              .filter(a => a !== msg.content)
+                              .map(a => (
+                                <Button
+                                  key={a}
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-6 px-2 text-xs"
+                                  onClick={() => flagAnswer(msg.id, msg.eventId!, a)}
+                                >
+                                  {a}
+                                </Button>
+                              ))}
+                            <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => setFlagOpen(null)}>
+                              Cancel
+                            </Button>
+                          </span>
+                        ) : msg.eventId ? (
+                          <button
+                            type="button"
+                            className="p-1 text-muted-foreground/50 hover:text-muted-foreground"
+                            onClick={() => setFlagOpen(msg.id)}
+                            title="Report a wrong answer"
+                            aria-label="Report a wrong answer"
+                          >
+                            <Flag className="h-3 w-3" />
+                          </button>
+                        ) : null}
+                      </div>
                     )}
                     {msg.type === 'hint' && (
                       <div className="bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 px-3 py-1.5 rounded-lg text-sm max-w-[85%] text-center italic">
