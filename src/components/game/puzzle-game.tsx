@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { Send, HelpCircle, CheckCircle2, AlertCircle, XCircle, Loader2, Mic, MicOff, AlertTriangle, ArrowLeft, Star } from 'lucide-react';
-import { BrainLogo } from '@/components/brain-logo';
+import { LogoMark } from '@/components/logo-mark';
 import { cn } from '@/lib/utils';
 import {
   loadGame,
@@ -339,18 +339,18 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
 
   const getAnswerColor = (answer: string) => {
     switch (answer) {
-      case 'YES': return 'bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20';
-      case 'NO': return 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20';
-      case 'NOT RELEVANT': return 'bg-gray-500/10 text-gray-600 dark:text-gray-400 border-gray-500/20';
+      case 'YES': return 'bg-green-500/10 text-green-400 border-green-500/20';
+      case 'NO': return 'bg-red-500/10 text-red-400 border-red-500/20';
+      case 'NOT RELEVANT': return 'bg-muted text-muted-foreground border-border';
       default: return '';
     }
   };
 
   const getResultIcon = (status: string) => {
     switch (status) {
-      case 'correct': return <CheckCircle2 className="h-8 w-8 text-green-500" />;
-      case 'partial': return <AlertCircle className="h-8 w-8 text-yellow-500" />;
-      case 'incorrect': return <XCircle className="h-8 w-8 text-red-500" />;
+      case 'correct': return <CheckCircle2 className="h-8 w-8 text-[var(--amber-glow)]" />;
+      case 'partial': return <AlertCircle className="h-8 w-8 text-primary" />;
+      case 'incorrect': return <XCircle className="h-8 w-8 text-muted-foreground" />;
       default: return null;
     }
   };
@@ -372,10 +372,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Badge variant="outline" className={cn(
-              'capitalize',
-              gameMode === 'easy'
-                ? 'bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20'
-                : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20'
+              'capitalize text-muted-foreground'
             )}>
               {gameMode === 'easy' ? '🟢 Easy' : '🔴 Hard'}
             </Badge>
@@ -414,7 +411,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
             <CardHeader className="pb-3">
               <CardTitle className="text-lg font-semibold flex items-center gap-2">
                 <div className="p-1 rounded bg-primary/10">
-                  <BrainLogo className="h-4 w-4 text-primary" />
+                  <LogoMark className="h-4 w-4 text-primary" />
                 </div>
                 The Puzzle
               </CardTitle>
@@ -430,7 +427,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
               <CardTitle className="text-sm font-medium text-muted-foreground">
                 Ask Yes/No Questions
                 {gameMode === 'easy' && (
-                  <span className="ml-2 text-xs text-green-600 dark:text-green-400">💡 Hints on</span>
+                  <span className="ml-2 text-xs text-primary">💡 Hints on</span>
                 )}
                 {speechSupported && <span className="text-xs ml-2">(voice enabled)</span>}
               </CardTitle>
@@ -462,14 +459,14 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                       </Badge>
                     )}
                     {msg.type === 'hint' && (
-                      <div className="bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 px-3 py-1.5 rounded-lg text-sm max-w-[85%] text-center italic">
+                      <div className="bg-primary/10 border border-primary/20 text-primary px-3 py-1.5 rounded-lg text-sm max-w-[85%] text-center italic">
                         💡 {msg.content}
                       </div>
                     )}
                     {msg.type === 'error' && (
                       <Badge
                         variant="outline"
-                        className="px-3 py-1.5 text-sm font-medium bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20"
+                        className="px-3 py-1.5 text-sm font-medium bg-muted text-muted-foreground border-border"
                       >
                         <AlertTriangle className="h-3 w-3 mr-1" />
                         {msg.content}
@@ -542,9 +539,8 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
         <Separator />
 
         <Card className={cn(
-          solutionResult?.status === 'correct' && 'border-green-500/50',
-          solutionResult?.status === 'partial' && 'border-yellow-500/50',
-          solutionResult?.status === 'incorrect' && 'border-red-500/50'
+          solutionResult?.status === 'correct' && 'answer-glow',
+          solutionResult?.status === 'partial' && 'border-primary/40'
         )}>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -620,8 +616,8 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
 
             {/* Full Solution Reveal */}
             {showSolution && revealedSolution && (
-              <div className="p-4 rounded-lg bg-muted/50 border border-border/50">
-                <h4 className="font-semibold mb-2">The Solution:</h4>
+              <div className="answer-glow p-4 rounded-lg bg-muted/50 border">
+                <h4 className="font-semibold mb-2 text-[var(--amber-glow)]">The Solution:</h4>
                 <p className="text-sm text-muted-foreground leading-relaxed">
                   {revealedSolution}
                 </p>
@@ -643,7 +639,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
             </CardHeader>
             <CardContent className="space-y-4">
               {ratingSubmitted ? (
-                <div className="flex items-center gap-2 text-green-600 dark:text-green-400">
+                <div className="flex items-center gap-2 text-primary">
                   <CheckCircle2 className="h-4 w-4" />
                   <span className="text-sm">Thanks for your feedback!</span>
                 </div>
@@ -665,7 +661,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                           className={cn(
                             'h-6 w-6 transition-colors',
                             (hoveredStar || userRating) >= star
-                              ? 'fill-yellow-400 text-yellow-400'
+                              ? 'fill-primary text-primary'
                               : 'text-muted-foreground/30'
                           )}
                         />
