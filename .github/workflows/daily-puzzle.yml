@@ -53,7 +53,7 @@ jobs:
       DAILY_TIMEZONE: ${{ vars.DAILY_TIMEZONE || 'America/New_York' }}
       DAILY_LAUNCH_DATE: ${{ vars.DAILY_LAUNCH_DATE || '2026-12-05' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       # Creates or updates the tables. Refuses changes that would lose data.
