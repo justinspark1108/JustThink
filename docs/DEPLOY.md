@@ -88,9 +88,12 @@ Bad with a note, and download everything as JSON.
 
 - **Puzzle writer and judge.** Each nightly run shows the writer up to 3 earlier puzzles players
   loved and 3 they didn't, with why. The judge sees the same lessons. Your Great / Bad verdict
-  always counts. Otherwise a puzzle counts once `LEARN_MIN_PLAYS` games (default 3) are finished:
-  "avoid" for low stars, under 20% solved, or solved by everyone in under 6 questions; "more like
-  this" for 4+ stars. The exact text appears at the bottom of `/admin` and on each puzzle's page.
+  always counts. Otherwise a puzzle counts once `LEARN_MIN_PLAYS` games (default 1) are finished
+  or it has a rating: "avoid" for 3 stars or fewer, under 20% solved, or mostly solved in under 6
+  questions; "more like this" for 4+ stars. Rating comments go along with it.
+- **The judge.** Every candidate is judged, even when only one draft came back. The judge rejects
+  drafts most players would solve in about 5 questions; if every draft is rejected, another round
+  is written. The exact text appears at the bottom of `/admin` and on each puzzle's page.
 - **Yes/no host.** Reported answers you confirm become corrections in the host's instructions
   right away. Reports you don't review count after `FLAG_AUTO_ACCEPT_DAYS` days (default 3;
   `off` to only use confirmed ones). Dismissed reports never count.
