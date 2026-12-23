@@ -87,6 +87,8 @@ export async function generatePuzzle(
 export interface JudgedCandidate extends GeneratedPuzzle {
   score: number | null;
   fatalFlaw: boolean;
+  /** The judge thinks most players would solve it in a few questions. */
+  tooEasy: boolean;
   notes: string;
 }
 
@@ -103,15 +105,17 @@ Score each candidate from 0 to 100 on:
 
 Set "fatalFlaw" to true if the scenario contradicts the solution, the solution is arbitrary or unguessable, or it is a famous existing puzzle.
 
+Set "tooEasy" to true if most players would solve it within about 5 questions: the first explanation that comes to mind is the answer, or the hidden fact is an everyday event that the scenario all but names. Score a too-easy candidate below 50.
+
 Return ONLY valid JSON, no markdown fences:
-{"evaluations": [{"index": 0, "score": 0-100, "fatalFlaw": false, "notes": "one or two sentences"}]}`;
+{"evaluations": [{"index": 0, "score": 0-100, "fatalFlaw": false, "tooEasy": false, "notes": "one or two sentences"}]}`;
 
 async function judgeCandidates(candidates: GeneratedPuzzle[], difficulty?: Difficulty, playerFeedback?: string): Promise<JudgedCandidate[]> {
   const listing = (difficulty ? `Target difficulty: ${difficulty}. Prefer the candidate that fits it.\n\n` : '') + candidates
     .map((c, i) => `CANDIDATE ${i}\nScenario: ${c.scenario}\nSolution: ${c.solution}`)
     .join('\n\n');
 
-  const unjudged = candidates.map(c => ({ ...c, score: null, fatalFlaw: false, notes: '' }));
+  const unjudged = candidates.map(c => ({ ...c, score: null, fatalFlaw: false, tooEasy: false, notes: '' }));
 
   const result = await chatCompletion({
     role: 'judge',
@@ -131,16 +135,20 @@ async function judgeCandidates(candidates: GeneratedPuzzle[], difficulty?: Diffi
 
   const parsed = extractJson(result.content || result.reasoning);
   const evaluations = Array.isArray(parsed?.evaluations) ? parsed.evaluations : [];
+  if (evaluations.length === 0) {
+    console.error(`Judge gave no usable scores${result.truncated ? ' (ran out of tokens; raise AI_JUDGE_MAX_TOKENS)' : ''}.`);
+  }
 
   return candidates.map((c, i) => {
     const e = evaluations.find((x: { index?: unknown }) => Number(x?.index) === i) as
-      | { score?: unknown; fatalFlaw?: unknown; notes?: unknown }
+      | { score?: unknown; fatalFlaw?: unknown; tooEasy?: unknown; notes?: unknown }
       | undefined;
     const score = Number(e?.score);
     return {
       ...c,
       score: Number.isFinite(score) ? Math.round(Math.min(100, Math.max(0, score))) : null,
       fatalFlaw: e?.fatalFlaw === true,
+      tooEasy: e?.tooEasy === true,
       notes: typeof e?.notes === 'string' ? e.notes : '',
     };
   });
@@ -151,39 +159,62 @@ export interface BestPuzzle {
   candidates: JudgedCandidate[];
 }
 
+/** A candidate players shouldn't get: broken, or solvable in a few questions. */
+const rejected = (c: JudgedCandidate) => c.fatalFlaw || c.tooEasy;
+
+/** Generate up to `count` candidates in parallel; a draft that fails is retried once. */
+async function generateCandidates(
+  theme: PuzzleTheme,
+  count: number,
+  opts: { avoid?: string[] } & PromptOptions,
+): Promise<GeneratedPuzzle[]> {
+  // A different setting per candidate, so the judge gets real alternatives.
+  const seeds = pickSeeds(count * 2, Math.floor(Math.random() * 1000));
+  const attempt = (i: number, seed: string) =>
+    // Stagger the starts so a provider's per-second rate limit isn't hit all at once.
+    new Promise(resolve => setTimeout(resolve, i * 700))
+      .then(() => generatePuzzle(theme, { ...opts, temperature: 0.95, seed }))
+      // A thinking model sometimes runs out of tokens before it answers; one more try.
+      .catch(() => generatePuzzle(theme, { ...opts, temperature: 0.95, seed: seeds[count + i] }));
+  const settled = await Promise.allSettled(Array.from({ length: count }, (_, i) => attempt(i, seeds[i])));
+  return settled
+    .filter((r): r is PromiseFulfilledResult<GeneratedPuzzle> => r.status === 'fulfilled')
+    .map(r => r.value);
+}
+
 /**
  * Generate `count` candidates in parallel, have the AI judge them, and return
- * the highest-scoring one without a fatal flaw. Throws if nothing usable came back.
+ * the highest-scoring one that is neither broken nor too easy. If every
+ * candidate is rejected, one more round is written and judged with them.
+ * Throws if nothing usable came back.
  */
 export async function generateBestPuzzle(
   theme: PuzzleTheme,
   opts: { count?: number; avoid?: string[] } & PromptOptions = {}
 ): Promise<BestPuzzle> {
   const count = opts.count ?? 3;
-  // A different setting per candidate, so the judge gets real alternatives.
-  const seeds = pickSeeds(count, Math.floor(Math.random() * 1000));
-  const settled = await Promise.allSettled(
-    // Stagger the starts so a provider's per-second rate limit isn't hit all at once.
-    Array.from({ length: count }, (_, i) =>
-      new Promise(resolve => setTimeout(resolve, i * 700))
-        .then(() => generatePuzzle(theme, { ...opts, temperature: 0.95, seed: seeds[i] })))
-  );
-  const generated = settled
-    .filter((r): r is PromiseFulfilledResult<GeneratedPuzzle> => r.status === 'fulfilled')
-    .map(r => r.value);
-
+  let generated = await generateCandidates(theme, count, opts);
   if (generated.length === 0) {
     throw new GenerationError('All puzzle candidates failed to generate.');
   }
 
-  const judged = generated.length > 1
-    ? await judgeCandidates(generated, opts.difficulty, opts.playerFeedback)
-    : generated.map(c => ({ ...c, score: null, fatalFlaw: false, notes: '' }));
+  // Always judged, even a single candidate, so nothing reaches players unchecked.
+  let judged = await judgeCandidates(generated, opts.difficulty, opts.playerFeedback);
 
-  // Repeating a recent twist type counts against a candidate, after fatal flaws.
+  if (judged.every(rejected)) {
+    console.error(`All ${judged.length} candidates were rejected by the judge (broken or too easy); writing another round.`);
+    const more = await generateCandidates(theme, count, opts);
+    if (more.length > 0) {
+      generated = [...generated, ...more];
+      judged = await judgeCandidates(generated, opts.difficulty, opts.playerFeedback);
+    }
+  }
+
+  // Repeating a recent twist type counts against a candidate, after rejections.
   const repeats = (c: JudgedCandidate) => (c.twistType && opts.avoidTwistTypes?.includes(c.twistType) ? 1 : 0);
   const ranked = [...judged].sort((a, b) => {
     if (a.fatalFlaw !== b.fatalFlaw) return a.fatalFlaw ? 1 : -1;
+    if (a.tooEasy !== b.tooEasy) return a.tooEasy ? 1 : -1;
     if (repeats(a) !== repeats(b)) return repeats(a) - repeats(b);
     return (b.score ?? -1) - (a.score ?? -1);
   });
