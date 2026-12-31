@@ -5,8 +5,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { db } from '@/lib/db';
 import { isAdmin } from '@/lib/admin-auth';
-import { PLAYED, getPuzzleStats, verdictFor } from '@/lib/learning';
-import { setVerdict } from '../../actions';
+import { PLAYED, getPuzzleStats, reviewRequired, verdictFor } from '@/lib/learning';
+import { reviewLesson, setVerdict } from '../../actions';
 import { LessonBadge, OutcomeBadge, Pre, Section, Stat, pct, when } from '../../ui';
 
 export const dynamic = 'force-dynamic';
@@ -60,12 +60,40 @@ export default async function PuzzlePage({ params }: { params: Promise<{ date: s
         </div>
       </Section>
 
+      {verdict.lesson && !verdict.byOwner && reviewRequired() && (
+        <Section
+          title="Suggested lesson from players"
+          description="Drafted automatically from player results. While owner review is on, it reaches the puzzle writer only after you approve it."
+        >
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+            <LessonBadge lesson={verdict.lesson} byOwner={false} pending={verdict.pendingReview} />
+            <span className="text-muted-foreground">{verdict.reasons.join('; ')}</span>
+            {stats.comments.length > 0 && <span className="text-muted-foreground">Comments you approved: {stats.comments.join(' | ')}</span>}
+          </div>
+          <form action={reviewLesson} className="flex flex-wrap gap-2">
+            <input type="hidden" name="date" value={puzzle.date} />
+            <Button name="status" value="approved" size="sm" variant={stats.lessonApproval === 'approved' ? 'default' : 'outline'}>Approve: send to the puzzle writer</Button>
+            <Button name="status" value="rejected" size="sm" variant="outline">Reject</Button>
+            {stats.lessonApproval && <Button name="status" value="" size="sm" variant="ghost">Undo</Button>}
+          </form>
+        </Section>
+      )}
+      {stats.lessonApproval === 'rejected' && (
+        <Section title="Suggested lesson from players">
+          <form action={reviewLesson} className="flex items-center gap-2 text-sm text-muted-foreground">
+            <input type="hidden" name="date" value={puzzle.date} />
+            You rejected the lesson drafted from player results.
+            <Button name="status" value="" size="sm" variant="ghost">Undo</Button>
+          </form>
+        </Section>
+      )}
+
       <Section
         title="Your verdict"
         description="Great and bad puzzles become examples for the nightly generator straight away, whatever the player stats say."
       >
         <div className="mb-3 flex items-center gap-2 text-sm">
-          Right now: <LessonBadge lesson={verdict.lesson} byOwner={verdict.byOwner} />
+          Right now: <LessonBadge lesson={verdict.lesson} byOwner={verdict.byOwner} pending={verdict.pendingReview} />
           <span className="text-muted-foreground">{verdict.reasons.join('; ')}</span>
         </div>
         <form action={setVerdict} className="space-y-2">

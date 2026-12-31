@@ -38,6 +38,9 @@ model DailyPuzzle {
   /// Your own call on the review page: great | ok | bad. Outweighs player stats.
   ownerVerdict String?
   ownerNote    String?
+  /// While LEARN_REQUIRE_REVIEW is on, a lesson drafted from player results
+  /// reaches the generator only once you approve it: approved | rejected | null (waiting).
+  lessonApproval String?
   createdAt  DateTime @default(now())
 }
 

@@ -35,7 +35,10 @@ export function AnswerBadge({ answer }: { answer: string | null }) {
   return <Badge variant="outline" className={cn('font-medium', color)}>{answer ?? '?'}</Badge>;
 }
 
-export function LessonBadge({ lesson, byOwner }: { lesson: Lesson; byOwner: boolean }) {
+export function LessonBadge({ lesson, byOwner, pending }: { lesson: Lesson; byOwner: boolean; pending?: boolean }) {
+  if (pending && lesson) {
+    return <Badge variant="outline" className="border-amber-500/50 text-amber-600 dark:text-amber-400">{lesson === 'liked' ? 'More like this' : 'Avoid'}? Needs you</Badge>;
+  }
   if (lesson === 'liked') return <Badge className="bg-green-600 hover:bg-green-600">More like this{byOwner ? ' (you)' : ''}</Badge>;
   if (lesson === 'disliked') return <Badge variant="destructive">Avoid{byOwner ? ' (you)' : ''}</Badge>;
   return <Badge variant="outline" className="text-muted-foreground">Not used</Badge>;

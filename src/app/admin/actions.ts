@@ -70,3 +70,14 @@ export async function reviewComment(formData: FormData) {
   await db.puzzleRating.update({ where: { id }, data: { commentStatus: status } });
   revalidatePath('/admin');
 }
+
+/** Approve or reject a lesson drafted from player results (owner review). */
+export async function reviewLesson(formData: FormData) {
+  await requireAdmin();
+  const date = String(formData.get('date') ?? '');
+  const status = String(formData.get('status') ?? '');
+  if (!['approved', 'rejected', ''].includes(status)) return;
+  await db.dailyPuzzle.update({ where: { date }, data: { lessonApproval: status || null } });
+  revalidatePath('/admin');
+  revalidatePath(`/admin/puzzle/${date}`);
+}
