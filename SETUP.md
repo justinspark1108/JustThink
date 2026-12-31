@@ -134,7 +134,7 @@ The puzzle generation follows these rules to ensure quality:
 
 ## Daily Puzzle
 
-- Everyone gets the same puzzle each day. The day flips at midnight in `DAILY_TIMEZONE`.
+- Everyone gets the same puzzle each day. The day flips at 6 AM in `DAILY_TIMEZONE`, so late-night players get the same puzzle as that evening.
 - Each puzzle is picked by generating 3 candidates and having the AI judge them for consistency, fairness, "aha" and originality. The winner, its score and all candidates are stored in the `DailyPuzzle` table, so you can review them in any Postgres client (or `bunx prisma studio`).
 - If the cron ever misses a day, the first visitor's request generates the puzzle on demand (this takes 30-60 seconds).
 - Themes rotate: crime, dark horror, logic.

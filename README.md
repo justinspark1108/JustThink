@@ -4,7 +4,7 @@ A daily lateral thinking puzzle game. You get a strange scenario, ask yes/no que
 
 ## How it plays
 
-- **One puzzle a day.** Everyone gets the same puzzle, and the day flips at midnight in `DAILY_TIMEZONE` (New York by default).
+- **One puzzle a day.** Everyone gets the same puzzle, and the day flips at 6 AM in `DAILY_TIMEZONE` (New York by default).
 - **Ask yes/no questions.** An AI host answers each one with yes, no, or not relevant.
 - **Guess the solution.** Your guess is graded, and you can give up to see the answer.
 - **Streaks and sharing.** Results and streaks are saved in the browser, and you can share how you did.

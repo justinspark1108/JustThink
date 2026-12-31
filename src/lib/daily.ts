@@ -1,7 +1,7 @@
-// Daily puzzle: one puzzle per calendar day, shared by everyone.
+// Daily puzzle: one puzzle per day, shared by everyone.
 //
-// "Today" is the calendar date in DAILY_TIMEZONE (default America/New_York),
-// so the puzzle flips at local midnight there, not at UTC midnight.
+// The day flips at 6 AM in DAILY_TIMEZONE (default America/New_York), so
+// people playing after midnight still get the same puzzle as that evening.
 
 import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
@@ -10,6 +10,8 @@ import { isTwistType, type Difficulty, type Tone, type TwistType } from '@/lib/p
 import { buildGeneratorFeedback } from '@/lib/learning';
 
 export const DAILY_TIMEZONE = process.env.DAILY_TIMEZONE || 'America/New_York';
+/** Local hour when the next puzzle goes live. Before it, "today" is still the previous date. */
+export const DAILY_SWITCH_HOUR = 6;
 /** Date of puzzle #1. Earlier dates are never served. */
 export const DAILY_LAUNCH_DATE = process.env.DAILY_LAUNCH_DATE || '2026-12-05';
 
@@ -21,15 +23,23 @@ export function isDateKey(value: unknown): value is string {
   return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(value);
 }
 
-/** YYYY-MM-DD for `now` in DAILY_TIMEZONE. */
+/** The puzzle day (YYYY-MM-DD) at `now`. */
 export function todayKey(now = new Date()): string {
   // en-CA formats as YYYY-MM-DD
-  return new Intl.DateTimeFormat('en-CA', {
+  const date = new Intl.DateTimeFormat('en-CA', {
     timeZone: DAILY_TIMEZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
   }).format(now);
+  // Compare the clock hour rather than subtracting 6 hours, which would be an
+  // hour off on the days daylight saving starts or ends.
+  const hour = Number(new Intl.DateTimeFormat('en-US', {
+    timeZone: DAILY_TIMEZONE,
+    hour: '2-digit',
+    hourCycle: 'h23',
+  }).format(now));
+  return hour < DAILY_SWITCH_HOUR ? addDays(date, -1) : date;
 }
 
 function dayIndex(key: string): number {
