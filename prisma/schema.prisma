@@ -50,9 +50,15 @@ model PuzzleRating {
   feedback  String?
   /// The game this rating came from, when known.
   playId    String?
+  /// Anonymous browser id of the player (see daily-client getPlayerId).
+  playerId  String?
+  /// Written comments reach the puzzle writer only once you approve them:
+  /// null (waiting) | approved | hidden.
+  commentStatus String?
   createdAt DateTime @default(now())
 
   @@index([puzzleId])
+  @@index([playerId])
 }
 
 /// One player's game of one puzzle. Written by the API routes as the game is
@@ -60,6 +66,9 @@ model PuzzleRating {
 model GamePlay {
   /// Random id made by the browser when the game starts.
   id           String      @id
+  /// Anonymous id kept in the player's browser across games, so return visits
+  /// and one-vote-per-player can be counted. Clearing site data resets it.
+  playerId     String?
   /// daily-YYYY-MM-DD for daily puzzles, otherwise the free-play puzzle id.
   puzzleId     String
   /// Set for daily puzzles.
@@ -82,6 +91,7 @@ model GamePlay {
   @@index([puzzleId])
   @@index([puzzleDate])
   @@index([startedAt])
+  @@index([playerId])
 }
 
 /// A question (with the AI host's answer), a guess (with its score) or a give-up.

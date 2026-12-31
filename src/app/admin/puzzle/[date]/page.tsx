@@ -45,10 +45,10 @@ export default async function PuzzlePage({ params }: { params: Promise<{ date: s
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Stat label="Games" value={stats.plays} />
+        <Stat label="Players" value={stats.plays} />
         <Stat label="Solve rate" value={pct(stats.solveRate)} />
         <Stat label="Avg questions to solve" value={stats.avgQuestionsToSolve ?? '–'} />
-        <Stat label="Stars" value={stats.avgRating !== null ? `${stats.avgRating} (${stats.ratings})` : '–'} />
+        <Stat label="Stars (typical)" value={stats.avgRating !== null ? `${stats.avgRating} (${stats.ratings})` : '–'} />
         <Stat label="Judge score" value={puzzle.judgeScore ?? '–'} />
       </div>
 
@@ -101,6 +101,7 @@ export default async function PuzzlePage({ params }: { params: Promise<{ date: s
               <li key={r.id}>
                 <span className="font-medium">{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</span>
                 {r.feedback && <span> “{r.feedback}”</span>}
+                {r.feedback && <span className="text-xs text-muted-foreground"> ({r.commentStatus === 'approved' ? 'used by the AI' : r.commentStatus === 'hidden' ? 'ignored' : 'waiting for you'})</span>}
                 <span className="text-xs text-muted-foreground"> · {when(r.createdAt)}</span>
                 {r.playId && <Link href={`/admin/game/${r.playId}`} className="text-xs text-muted-foreground hover:underline"> · game</Link>}
               </li>

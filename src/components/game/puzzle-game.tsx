@@ -11,7 +11,9 @@ import { Send, HelpCircle, CheckCircle2, AlertCircle, XCircle, Loader2, Mic, Mic
 import { LogoMark } from '@/components/logo-mark';
 import { cn } from '@/lib/utils';
 import {
+  getPlayerId,
   loadGame,
+  randomId,
   saveGame,
   type ChatMessage as Message,
   type GameMode,
@@ -51,22 +53,13 @@ interface PuzzleGameProps {
   renderFinished?: (result: GameFinish) => React.ReactNode;
 }
 
-function newPlayId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-  // Fallback for old browsers: a random version-4 UUID.
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
-    const r = (Math.random() * 16) | 0;
-    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
-  });
-}
-
 export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, onFinish, renderFinished }: PuzzleGameProps) {
   // Restore saved progress once, on first render.
   const [saved] = useState<SavedGame | null>(() => (persist ? loadGame(puzzle.id) : null));
 
   const [gameMode] = useState<GameMode>(saved?.mode ?? mode);
   // Identifies this game in the server's game log (see /admin).
-  const [playId] = useState<string>(() => saved?.playId ?? newPlayId());
+  const [playId] = useState<string>(() => saved?.playId ?? randomId());
   // The answer whose "that's wrong" picker is open.
   const [flagOpen, setFlagOpen] = useState<string | null>(null);
   const [question, setQuestion] = useState('');
@@ -217,6 +210,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
           conversationHistory: history,
           mode: gameMode,
           playId,
+          playerId: getPlayerId(),
         }),
       });
 
@@ -263,6 +257,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
           userSolution: solutionText.trim(),
           puzzleToken: puzzle.token,
           playId,
+          playerId: getPlayerId(),
           mode: gameMode,
         }),
       });
@@ -301,7 +296,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
       const response = await fetch('/api/reveal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ puzzleToken: puzzle.token, playId, mode: gameMode }),
+        body: JSON.stringify({ puzzleToken: puzzle.token, playId, playerId: getPlayerId(), mode: gameMode }),
       });
 
       const data = await response.json();
@@ -337,6 +332,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
           rating: userRating,
           feedback: ratingFeedback.trim() || null,
           playId,
+          playerId: getPlayerId(),
         }),
       });
 
@@ -344,6 +340,8 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
 
       if (data.success) {
         setRatingSubmitted(true);
+      } else if (data.error) {
+        setError(data.error);
       }
     } catch {
       // Silent fail for ratings

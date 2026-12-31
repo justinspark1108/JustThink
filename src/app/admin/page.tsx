@@ -5,9 +5,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { db } from '@/lib/db';
 import { adminConfigured, isAdmin } from '@/lib/admin-auth';
 import {
-  MIN_PLAYS, PLAYED, buildGeneratorFeedback, getHostCorrections, getPuzzleStats, hostLessonsText, verdictFor,
+  MIN_PLAYS, MIN_RATINGS, PLAYED, buildGeneratorFeedback, learnStage, getHostCorrections, getPuzzleStats, hostLessonsText, verdictFor,
 } from '@/lib/learning';
-import { logout, reviewFlag } from './actions';
+import { logout, reviewComment, reviewFlag } from './actions';
 import { LoginForm } from './login-form';
 import { AnswerBadge, LessonBadge, OutcomeBadge, Pre, Section, Stat, pct, when } from './ui';
 
@@ -23,7 +23,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   }
 
   const since = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
-  const [stats, openFlags, recent, totals, feedback, corrections] = await Promise.all([
+  const [stats, openFlags, recent, totals, feedback, corrections, pendingComments, playerRows] = await Promise.all([
     getPuzzleStats({ sinceDate: since }),
     db.gameEvent.findMany({
       where: { flagStatus: 'open' },
@@ -47,7 +47,28 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     }),
     buildGeneratorFeedback(),
     getHostCorrections(),
+    db.puzzleRating.findMany({
+      where: { feedback: { not: null }, commentStatus: null },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: { id: true, puzzleId: true, rating: true, feedback: true, playId: true, createdAt: true },
+    }),
+    db.gamePlay.findMany({
+      where: { ...PLAYED, startedAt: { gte: new Date(Date.now() - 60 * 86_400_000) } },
+      select: { playerId: true, puzzleId: true },
+    }),
   ]);
+
+  // Return visits: players (anonymous browser ids) who played 2 or more different puzzles.
+  const puzzlesByPlayer = new Map<string, Set<string>>();
+  for (const r of playerRows) {
+    if (!r.playerId) continue;
+    const set = puzzlesByPlayer.get(r.playerId) ?? new Set<string>();
+    set.add(r.puzzleId);
+    puzzlesByPlayer.set(r.playerId, set);
+  }
+  const players = puzzlesByPlayer.size;
+  const returning = [...puzzlesByPlayer.values()].filter(set => set.size >= 2).length;
 
   const count = (o: string) => totals.find(t => t.outcome === o)?._count._all ?? 0;
   const games = totals.reduce((s, t) => s + t._count._all, 0);
@@ -64,7 +85,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
+        <Stat label="Players (60 days)" value={players} />
+        <Stat label="Came back for another puzzle" value={players ? `${returning} (${pct(returning / players)})` : '–'} />
         <Stat label="Games played" value={games} />
         <Stat label="Solved" value={count('solved')} />
         <Stat label="Solve rate" value={pct(finished ? count('solved') / finished : null)} />
@@ -73,7 +96,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       <Section
         title="Daily puzzles"
-        description={`Last 60 days. A puzzle becomes a "more like this" or "avoid" example once ${MIN_PLAYS()} games are finished or a few people rate it. Your own verdict always wins. Click a date to review it.`}
+        description={`Last 60 days, counting one game and one rating per player. Learning stage: ${learnStage()} (a puzzle becomes an example once ${MIN_PLAYS()} players finish it or ${MIN_RATINGS()} rate it; stars are the typical rating). Your own verdict always wins. Click a date to review it.`}
       >
         {stats.length === 0 ? (
           <p className="text-sm text-muted-foreground">No daily puzzles yet.</p>
@@ -84,7 +107,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 <TableHead>Date</TableHead>
                 <TableHead>Theme</TableHead>
                 <TableHead className="text-right">Judge</TableHead>
-                <TableHead className="text-right">Games</TableHead>
+                <TableHead className="text-right">Players</TableHead>
                 <TableHead className="text-right">Solved</TableHead>
                 <TableHead className="text-right">Avg Qs</TableHead>
                 <TableHead className="text-right">Stars</TableHead>
@@ -118,7 +141,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       <Section
         title="Answers players say were wrong"
-        description="Confirm the ones where the host really got it wrong; they become corrections for the host right away. Ones you leave are used after a few days; dismissed ones never."
+        description={`Confirm the ones where the host really got it wrong; they become corrections for the host right away. ${learnStage() === 'public' ? 'In the public stage, ones you leave are never used.' : 'Ones you leave are used after a few days.'} Dismissed ones never.`}
       >
         {openFlags.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing to review.</p>
@@ -148,6 +171,35 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   <Link href={`/admin/game/${f.playId}`} className="text-xs text-muted-foreground hover:underline">See the whole game</Link>
                   {f.flaggedAt && <span className="text-xs text-muted-foreground">{when(f.flaggedAt)}</span>}
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section
+        title="Comments waiting for you"
+        description="Players' written comments reach the puzzle writer only after you approve them, so trolling and spam never do. Star ratings count either way."
+      >
+        {pendingComments.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing to review.</p>
+        ) : (
+          <div className="space-y-2">
+            {pendingComments.map(c => (
+              <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-2 text-sm">
+                <span className="font-medium">{'★'.repeat(c.rating)}{'☆'.repeat(5 - c.rating)}</span>
+                <span className="flex-1">“{c.feedback}”</span>
+                <span className="text-xs text-muted-foreground">{c.puzzleId.replace('daily-', '')} · {when(c.createdAt)}</span>
+                <form action={reviewComment}>
+                  <input type="hidden" name="id" value={c.id} />
+                  <input type="hidden" name="status" value="approved" />
+                  <Button size="sm">Use it</Button>
+                </form>
+                <form action={reviewComment}>
+                  <input type="hidden" name="id" value={c.id} />
+                  <input type="hidden" name="status" value="hidden" />
+                  <Button size="sm" variant="outline">Ignore</Button>
+                </form>
               </div>
             ))}
           </div>

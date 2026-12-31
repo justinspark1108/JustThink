@@ -51,6 +51,8 @@ jobs:
       # 32000 often ran out mid-thinking (Dec 22 and 23 lost 2 of 3 drafts); 64000 finished every test.
       AI_GENERATE_MAX_TOKENS: '64000'
       AI_JUDGE_MAX_TOKENS: '32000'
+      # friends (default) or public: how much player data a lesson needs. Keep it the same as in Vercel.
+      LEARN_STAGE: ${{ vars.LEARN_STAGE || 'friends' }}
       DAILY_TIMEZONE: ${{ vars.DAILY_TIMEZONE || 'America/New_York' }}
       DAILY_LAUNCH_DATE: ${{ vars.DAILY_LAUNCH_DATE || '2026-12-05' }}
     steps:

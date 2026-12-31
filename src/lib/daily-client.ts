@@ -47,6 +47,7 @@ export interface DailyResult {
 }
 
 const GAME_PREFIX = 'justthink:game:';
+const PLAYER_KEY = 'justthink:player';
 const RESULTS_KEY = 'justthink:daily-results';
 
 function read<T>(key: string): T | null {
@@ -65,6 +66,34 @@ function write(key: string, value: unknown) {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // Storage full or disabled: progress just won't persist.
+  }
+}
+
+/** A random UUID (version 4), with a fallback for browsers without crypto.randomUUID. */
+export function randomId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+/**
+ * Anonymous id for this browser, kept across games. It holds no personal
+ * data; it lets the server count return visits and one rating per player.
+ * Clearing site data or switching browsers gives a new one.
+ */
+export function getPlayerId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    let id = window.localStorage.getItem(PLAYER_KEY);
+    if (!id) {
+      id = randomId();
+      window.localStorage.setItem(PLAYER_KEY, id);
+    }
+    return id;
+  } catch {
+    return null;
   }
 }
 

@@ -23,14 +23,32 @@ function envInt(name: string, fallback: number): number {
   return Number.isFinite(value) && value >= 0 ? Math.floor(value) : fallback;
 }
 
-/** Finished games (or ratings) a puzzle needs before players' results count. */
-// Defaults suit a small group of players: one finished game or one rating is a signal.
-export const MIN_PLAYS = () => envInt('LEARN_MIN_PLAYS', 1);
+// Two stages, switched with LEARN_STAGE (set it in Vercel and in the GitHub
+// workflow's variables):
+//   friends (default): a handful of people you trust. One finished game or
+//     one rating counts, and unreviewed "wrong answer" reports count after 3 days.
+//   public: strangers, some of whom will troll. A puzzle needs 10 different
+//     players before their results count, and only reports you confirm count.
+// Each number can also be set on its own (LEARN_MIN_PLAYS, LEARN_MIN_RATINGS,
+// FLAG_AUTO_ACCEPT_DAYS), which wins over the stage.
+export type LearnStage = 'friends' | 'public';
+export const learnStage = (): LearnStage => (process.env.LEARN_STAGE === 'public' ? 'public' : 'friends');
+const STAGE_DEFAULTS = {
+  friends: { minPlays: 1, minRatings: 1, flagDays: 3 as number | null },
+  public: { minPlays: 10, minRatings: 10, flagDays: null as number | null },
+};
+
+/** Different players who must finish a puzzle before its solve rate counts. */
+export const MIN_PLAYS = () => envInt('LEARN_MIN_PLAYS', STAGE_DEFAULTS[learnStage()].minPlays);
+/** Different players who must rate a puzzle before its rating counts. */
+export const MIN_RATINGS = () => envInt('LEARN_MIN_RATINGS', STAGE_DEFAULTS[learnStage()].minRatings);
 /** How far back to look for lessons. */
 const LOOKBACK_DAYS = () => envInt('LEARN_LOOKBACK_DAYS', 90);
-/** Days before an unreviewed flag counts. Set FLAG_AUTO_ACCEPT_DAYS=off to only use confirmed flags. */
+/** Days before an unreviewed flag counts; null means only confirmed flags count. */
 function flagAutoAcceptDays(): number | null {
-  if (process.env.FLAG_AUTO_ACCEPT_DAYS === 'off') return null;
+  const raw = process.env.FLAG_AUTO_ACCEPT_DAYS;
+  if (raw === 'off') return null;
+  if (raw === undefined || raw === '') return STAGE_DEFAULTS[learnStage()].flagDays;
   return envInt('FLAG_AUTO_ACCEPT_DAYS', 3);
 }
 
@@ -48,7 +66,7 @@ export interface PuzzleStats {
   judgeScore: number | null;
   ownerVerdict: string | null;
   ownerNote: string | null;
-  /** Games with at least one question, guess or give-up. */
+  /** Different players who asked, guessed or gave up (one game each; see below). */
   plays: number;
   solved: number;
   gaveUp: number;
@@ -56,9 +74,13 @@ export interface PuzzleStats {
   solveRate: number | null;
   /** Average questions asked in solved games. */
   avgQuestionsToSolve: number | null;
+  /** Different players who rated it. */
   ratings: number;
+  /** The typical (median) rating, so one troll's 1 or 5 can't swing it. */
   avgRating: number | null;
-  /** A few written comments from ratings, newest first. */
+  /** Written comments waiting for your approval. */
+  pendingComments: number;
+  /** A few written comments you approved, newest first. Only these reach the AI. */
   comments: string[];
   openFlags: number;
 }
@@ -94,59 +116,75 @@ export async function getPuzzleStats(opts: { sinceDate?: string; dates?: string[
   const dates = puzzles.map(p => p.date);
   const ids = dates.map(d => `daily-${d}`);
 
-  const [byOutcome, solvedQuestions, ratingAgg, comments, flags] = await Promise.all([
-    db.gamePlay.groupBy({
-      by: ['puzzleDate', 'outcome'],
+  const [plays, ratingRows, flags] = await Promise.all([
+    db.gamePlay.findMany({
       where: { puzzleDate: { in: dates }, ...PLAYED },
-      _count: { _all: true },
-    }),
-    db.gamePlay.groupBy({
-      by: ['puzzleDate'],
-      where: { puzzleDate: { in: dates }, outcome: 'solved' },
-      _avg: { questions: true },
-    }),
-    db.puzzleRating.groupBy({
-      by: ['puzzleId'],
-      where: { puzzleId: { in: ids } },
-      _count: { _all: true },
-      _avg: { rating: true },
+      orderBy: { startedAt: 'asc' },
+      select: { id: true, playerId: true, puzzleDate: true, outcome: true, questions: true },
     }),
     db.puzzleRating.findMany({
-      where: { puzzleId: { in: ids }, feedback: { not: null } },
+      where: { puzzleId: { in: ids } },
       orderBy: { createdAt: 'desc' },
-      select: { puzzleId: true, feedback: true, rating: true },
-      take: 500,
+      select: { id: true, puzzleId: true, playId: true, playerId: true, rating: true, feedback: true, commentStatus: true },
     }),
     db.gameEvent.findMany({
       where: { flagStatus: 'open', play: { puzzleDate: { in: dates } } },
       select: { play: { select: { puzzleDate: true } } },
     }),
   ]);
+  // In the public stage only ratings tied to a finished game count; older
+  // ratings from before that rule have no playId.
+  const verifiedOnly = learnStage() === 'public';
 
   return puzzles.map(p => {
-    const outcomes = byOutcome.filter(o => o.puzzleDate === p.date);
-    const count = (outcome: string) => outcomes.find(o => o.outcome === outcome)?._count._all ?? 0;
-    const solved = count('solved');
-    const gaveUp = count('gave_up');
-    const plays = outcomes.reduce((sum, o) => sum + o._count._all, 0);
-    const avgQ = solvedQuestions.find(s => s.puzzleDate === p.date)?._avg.questions ?? null;
-    const rating = ratingAgg.find(r => r.puzzleId === `daily-${p.date}`);
+    // One game per player: their first finished game, else their first game.
+    // Replaying, or playing in several tabs, doesn't add votes.
+    const byPlayer = new Map<string, (typeof plays)[number]>();
+    for (const g of plays) {
+      if (g.puzzleDate !== p.date) continue;
+      const key = g.playerId ?? g.id;
+      const kept = byPlayer.get(key);
+      if (!kept || (kept.outcome === 'playing' && g.outcome !== 'playing')) byPlayer.set(key, g);
+    }
+    const games = [...byPlayer.values()];
+    const solvedGames = games.filter(g => g.outcome === 'solved');
+    const solved = solvedGames.length;
+    const gaveUp = games.filter(g => g.outcome === 'gave_up').length;
+
+    // One rating per player (their newest).
+    const seen = new Set<string>();
+    const ratings = ratingRows.filter(r => {
+      if (r.puzzleId !== `daily-${p.date}` || (verifiedOnly && !r.playId)) return false;
+      const key = r.playerId ?? r.playId ?? r.id;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
     return {
       ...p,
-      plays,
+      plays: games.length,
       solved,
       gaveUp,
       solveRate: solved + gaveUp > 0 ? solved / (solved + gaveUp) : null,
-      avgQuestionsToSolve: avgQ === null ? null : round1(avgQ),
-      ratings: rating?._count._all ?? 0,
-      avgRating: rating?._avg.rating == null ? null : round1(rating._avg.rating),
-      comments: comments
-        .filter(c => c.puzzleId === `daily-${p.date}` && c.feedback)
+      avgQuestionsToSolve: solved ? round1(solvedGames.reduce((n, g) => n + g.questions, 0) / solved) : null,
+      ratings: ratings.length,
+      avgRating: median(ratings.map(r => r.rating)),
+      pendingComments: ratings.filter(r => r.feedback && r.commentStatus == null).length,
+      comments: ratings
+        .filter(r => r.feedback && r.commentStatus === 'approved')
         .slice(0, 3)
-        .map(c => `${c.rating}/5: ${c.feedback!.slice(0, 200)}`),
+        .map(r => `${r.rating}/5: ${r.feedback!.slice(0, 200)}`),
       openFlags: flags.filter(f => f.play.puzzleDate === p.date).length,
     };
   });
+}
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return round1(sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2);
 }
 
 /** Decide whether a puzzle is a "more like this", an "avoid this", or not enough data yet. */
@@ -161,9 +199,10 @@ export function verdictFor(s: PuzzleStats): Verdict {
   if (s.ownerVerdict === 'ok') return { lesson: null, reasons: ['You marked it OK.'], byOwner: true };
 
   const min = MIN_PLAYS();
+  const minRatings = MIN_RATINGS();
   const finished = s.solved + s.gaveUp;
-  const enoughGames = finished >= min;
-  const enoughRatings = s.ratings >= Math.max(1, Math.ceil(min / 2));
+  const enoughGames = finished >= Math.max(1, min);
+  const enoughRatings = s.ratings >= Math.max(1, minRatings);
   const bad: string[] = [];
   const good: string[] = [];
 
@@ -187,7 +226,9 @@ export function verdictFor(s: PuzzleStats): Verdict {
   if (good.length && enoughRatings && (s.avgRating ?? 0) >= 4) return { lesson: 'liked', reasons: good, byOwner: false };
   return {
     lesson: null,
-    reasons: [enoughGames || enoughRatings ? 'Players were lukewarm; not used as an example.' : `Not enough games yet (needs ${min} finished).`],
+    reasons: [enoughGames || enoughRatings
+      ? 'Players were lukewarm; not used as an example.'
+      : `Not enough players yet (needs ${min} finished games or ${minRatings} ratings from different players).`],
     byOwner: false,
   };
 }

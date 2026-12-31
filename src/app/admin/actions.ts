@@ -60,3 +60,13 @@ export async function reviewFlag(formData: FormData) {
   await db.gameEvent.updateMany({ where: { id, flagStatus: { not: null } }, data: { flagStatus: status } });
   revalidatePath('/admin');
 }
+
+/** Approve or hide a player's written comment. Only approved comments reach the puzzle writer. */
+export async function reviewComment(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get('id') ?? '');
+  const status = String(formData.get('status') ?? '');
+  if (!['approved', 'hidden'].includes(status)) return;
+  await db.puzzleRating.update({ where: { id }, data: { commentStatus: status } });
+  revalidatePath('/admin');
+}
