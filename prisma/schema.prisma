@@ -15,7 +15,7 @@ datasource db {
 /// One puzzle per calendar day, shared by every player.
 model DailyPuzzle {
   id         String   @id @default(cuid())
-  /// Calendar date in DAILY_TIMEZONE, formatted YYYY-MM-DD.
+  /// Puzzle day (flips at 6 AM in DAILY_TIMEZONE), formatted YYYY-MM-DD.
   date       String   @unique
   /// Sequential puzzle number shown to players (#1, #2, ...).
   number     Int      @unique

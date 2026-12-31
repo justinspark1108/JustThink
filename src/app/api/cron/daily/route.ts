@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Called by Vercel Cron (see vercel.json). Makes sure today's and tomorrow's
- * puzzles exist, so players never wait for generation at midnight.
+ * puzzles exist, so players never wait for generation when the day flips.
  *
  * Vercel sends `Authorization: Bearer $CRON_SECRET` when CRON_SECRET is set.
  */

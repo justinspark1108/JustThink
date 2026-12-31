@@ -16,7 +16,8 @@ name: Daily puzzle
 
 on:
   schedule:
-    # 17:00 and 23:00 UTC (noon and 6 pm in New York), well before midnight there.
+    # 17:00 and 23:00 UTC (noon and 6 pm in New York). The next puzzle goes live at 6 am
+    # there, which leaves room for GitHub starting these hours late.
     - cron: '0 17 * * *'
     - cron: '0 23 * * *'
   workflow_dispatch:
