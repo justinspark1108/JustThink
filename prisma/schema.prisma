@@ -119,3 +119,26 @@ model GameEvent {
   @@index([playId])
   @@index([flagStatus])
 }
+
+/// Where an anonymous player (see daily-client getPlayerId) first came from.
+/// Kept apart from GamePlay so saving a game never depends on this table.
+model Visitor {
+  playerId    String   @id
+  /// The tag in the link they followed (?from=reddit-puzzles), else the site
+  /// that linked here, else "direct".
+  source      String
+  firstSeenAt DateTime @default(now())
+
+  @@index([firstSeenAt])
+}
+
+/// AI calls made for players per puzzle day, to cap the bill (see ai-budget.ts).
+model AiUsage {
+  /// Puzzle day (flips at 6 AM in DAILY_TIMEZONE), YYYY-MM-DD.
+  day   String
+  /// "all", or "ip:<hash>" for one address. The hash changes every day.
+  key   String
+  calls Int    @default(0)
+
+  @@id([day, key])
+}

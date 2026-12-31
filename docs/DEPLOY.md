@@ -128,6 +128,15 @@ Switch to `public` before posting anywhere strangers will see it. `LEARN_MIN_PLA
 Optional switches: `GAME_LOG=off` stops saving games, `HOST_LESSONS=off` stops the host
 corrections, `LEARN_LOOKBACK_DAYS` (default 90) limits how far back lessons come from.
 
+### Where players come from
+
+Add `?from=name` to any link you post, with a different name each time, for example
+`https://<your site>/?from=reddit-puzzles`. The first tag a browser arrives with is saved with
+its anonymous player id and never changes. Without a tag, the referring site is used, else
+`direct`. `/admin` shows visitors, players, finish rate, solve rate and return rate per source.
+Someone who opens the site in Reddit's in-app browser and later in Safari or Chrome counts as two
+players, so real return rates are a little higher than shown.
+
 ## Switching the writer to Opus
 
 Add the `ANTHROPIC_API_KEY` secret, then set these repository variables:
@@ -146,3 +155,8 @@ No code change or redeploy needed.
 - `/api/generate` (free play) is off unless `ENABLE_FREE_PLAY=1`, so nobody can spend the writer's credits.
 - The site never writes a puzzle during a visit unless `DAILY_GENERATE_ON_DEMAND=1`.
 - Per-visitor rate limits on every API route (`src/lib/guard.ts`).
+- Daily caps on AI calls from players, counted in the database and reset when the puzzle switches
+  (`src/lib/ai-budget.ts`): `AI_DAILY_LIMIT` for everyone (default 20000, about 800 full games) and
+  `AI_DAILY_LIMIT_PER_ADDRESS` for one internet address (default 600). Set them in Vercel and redeploy.
+  `AI_DAILY_LIMIT=0` pauses AI answers. At the cap, players are told to come back after the next
+  puzzle; their game is saved and giving up still works.

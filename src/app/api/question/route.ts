@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getTokenSecret } from '@/lib/config';
+import { aiBudget } from '@/lib/ai-budget';
 import { answerQuestion } from '@/lib/host';
 import { openPuzzle } from '@/lib/puzzle-token';
 import { rateLimit, cleanText, tooLong, parseAnswer, LIMITS } from '@/lib/guard';
@@ -42,11 +43,13 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+    const overBudget = await aiBudget(request, secret);
+    if (overBudget) return overBudget;
     const { scenario, solution } = puzzle;
     const lessons = await getHostLessons();
 
     // Only keep well-formed, bounded entries; the most recent ones matter most.
-    const history = (Array.isArray(conversationHistory) ? conversationHistory : [])
+    const recent = (Array.isArray(conversationHistory) ? conversationHistory : [])
       .filter((h: unknown): h is { question: string; answer: string } =>
         typeof (h as { question?: unknown })?.question === 'string' &&
         typeof (h as { answer?: unknown })?.answer === 'string')
@@ -55,6 +58,10 @@ export async function POST(request: NextRequest) {
         question: h.question.slice(0, LIMITS.question),
         answer: parseAnswer(h.answer.slice(0, LIMITS.historyAnswer)),
       }));
+    let room: number = LIMITS.historyChars;
+    let start = recent.length;
+    while (start > 0 && (room -= recent[start - 1].question.length) >= 0) start--;
+    const history = recent.slice(start);
 
     const result = await answerQuestion({ mode, scenario, solution, question, history, lessons });
     if (!result.ok) {

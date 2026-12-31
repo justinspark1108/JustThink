@@ -8,12 +8,13 @@ import {
   MIN_PLAYS, MIN_RATINGS, PLAYED, buildGeneratorFeedback, learnStage, getHostCorrections, getPuzzleStats, hostLessonsText, verdictFor,
 } from '@/lib/learning';
 import { logout, reviewComment, reviewFlag } from './actions';
+import { LaunchStats } from './launch-stats';
 import { LoginForm } from './login-form';
 import { AnswerBadge, LessonBadge, OutcomeBadge, Pre, Section, Stat, pct, when } from './ui';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminPage({ searchParams }: { searchParams: Promise<{ signin?: string; error?: string }> }) {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ signin?: string; error?: string; source?: string }> }) {
   if (!(await isAdmin())) {
     // To anyone not signed in, /admin looks like any missing page. The sign-in
     // box only appears at /admin?signin, so players never see a hint of it.
@@ -93,6 +94,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         <Stat label="Solve rate" value={pct(finished ? count('solved') / finished : null)} />
         <Stat label="Wrong answers to review" value={openFlags.length} />
       </div>
+
+      <LaunchStats source={(await searchParams).source} />
 
       <Section
         title="Daily puzzles"
