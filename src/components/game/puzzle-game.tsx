@@ -549,7 +549,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                         variant="outline"
                         className="px-3 py-1.5 text-sm font-medium bg-muted text-muted-foreground border-border whitespace-normal shrink"
                       >
-                        <AlertTriangle className="h-3 w-3 mr-1" />
+                        <AlertTriangle className="h-3 w-3 mr-1 shrink-0" />
                         {msg.content}
                       </Badge>
                     )}
