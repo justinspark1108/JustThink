@@ -44,8 +44,16 @@ function later(label: string, work: () => Promise<unknown>) {
   }
 }
 
+/** The player's anonymous browser id, if it looks like one. */
+export function cleanPlayerId(value: unknown): string | null {
+  return isPlayId(value) ? value : null;
+}
+
+const isMissingColumn = (error: unknown) =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2022';
+
 /** Create the game row if it isn't there yet. Two requests may race to create it. */
-async function ensurePlay(playId: string, puzzle: SealedPuzzle, mode: Mode) {
+async function ensurePlay(playId: string, puzzle: SealedPuzzle, mode: Mode, playerId: string | null) {
   const data = {
     id: playId,
     puzzleId: puzzle.id,
@@ -54,8 +62,15 @@ async function ensurePlay(playId: string, puzzle: SealedPuzzle, mode: Mode) {
     scenario: puzzle.scenario,
     mode,
   };
+  const create = (withPlayer: boolean) => db.gamePlay.upsert({
+    where: { id: playId },
+    create: withPlayer && playerId ? { ...data, playerId } : data,
+    update: {},
+    select: { id: true },
+  });
   try {
-    await db.gamePlay.upsert({ where: { id: playId }, create: data, update: {} });
+    // Until the daily job adds the playerId column, save the game without it.
+    await create(true).catch(error => (isMissingColumn(error) ? create(false) : Promise.reject(error)));
   } catch (error) {
     if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) throw error;
   }
@@ -67,6 +82,7 @@ async function ensurePlay(playId: string, puzzle: SealedPuzzle, mode: Mode) {
 /** Record a question and the host's answer. Returns the event id (for flagging), or null. */
 export function logQuestion(input: {
   playId: unknown;
+  playerId?: unknown;
   puzzle: SealedPuzzle;
   mode: Mode;
   question: string;
@@ -77,7 +93,7 @@ export function logQuestion(input: {
   const playId = input.playId;
   const eventId = randomUUID();
   later('question', async () => {
-    if (!(await ensurePlay(playId, input.puzzle, input.mode))) return;
+    if (!(await ensurePlay(playId, input.puzzle, input.mode, cleanPlayerId(input.playerId)))) return;
     await db.gameEvent.create({
       data: { id: eventId, playId, kind: 'question', text: input.question, answer: input.answer, hint: input.hint },
     });
@@ -92,6 +108,7 @@ export function logQuestion(input: {
 /** Record a final-answer guess and how it was scored. */
 export function logGuess(input: {
   playId: unknown;
+  playerId?: unknown;
   puzzle: SealedPuzzle;
   mode: Mode;
   guess: string;
@@ -102,7 +119,7 @@ export function logGuess(input: {
   if (!isPlayId(input.playId)) return;
   const playId = input.playId;
   later('guess', async () => {
-    if (!(await ensurePlay(playId, input.puzzle, input.mode))) return;
+    if (!(await ensurePlay(playId, input.puzzle, input.mode, cleanPlayerId(input.playerId)))) return;
     await db.gameEvent.create({
       data: {
         id: randomUUID(), playId, kind: 'guess', text: input.guess,
@@ -124,11 +141,11 @@ export function logGuess(input: {
 }
 
 /** Record the player giving up (revealing the solution before solving it). */
-export function logReveal(input: { playId: unknown; puzzle: SealedPuzzle; mode: Mode }) {
+export function logReveal(input: { playId: unknown; playerId?: unknown; puzzle: SealedPuzzle; mode: Mode }) {
   if (!isPlayId(input.playId)) return;
   const playId = input.playId;
   later('reveal', async () => {
-    if (!(await ensurePlay(playId, input.puzzle, input.mode))) return;
+    if (!(await ensurePlay(playId, input.puzzle, input.mode, cleanPlayerId(input.playerId)))) return;
     const { count } = await db.gamePlay.updateMany({
       where: { id: playId, outcome: 'playing' },
       data: { outcome: 'gave_up', finishedAt: new Date() },

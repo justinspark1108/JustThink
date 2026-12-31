@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
     }
 
     const hint = mode === 'easy' ? result.hint : null;
-    const eventId = logQuestion({ playId: body.playId, puzzle, mode, question, answer: result.answer, hint });
+    const eventId = logQuestion({ playId: body.playId, playerId: body.playerId, puzzle, mode, question, answer: result.answer, hint });
 
     return NextResponse.json({
       success: true,

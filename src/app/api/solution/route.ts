@@ -143,6 +143,7 @@ IMPORTANT:
 
     logGuess({
       playId: body.playId,
+      playerId: body.playerId,
       puzzle,
       mode: body.mode === 'easy' ? 'easy' : 'hard',
       guess: userSolution,

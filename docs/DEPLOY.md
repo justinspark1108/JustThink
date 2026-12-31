@@ -88,8 +88,8 @@ Bad with a note, and download everything as JSON.
 
 - **Puzzle writer and judge.** Each nightly run shows the writer up to 3 earlier puzzles players
   loved and 3 they didn't, with why. The judge sees the same lessons. Your Great / Bad verdict
-  always counts. Otherwise a puzzle counts once `LEARN_MIN_PLAYS` games (default 1) are finished
-  or it has a rating: "avoid" for 3 stars or fewer, under 20% solved, or mostly solved in under 6
+  always counts. Otherwise a puzzle counts once enough different players finish or rate it (see
+  stages below): "avoid" for 3 stars or fewer, under 20% solved, or mostly solved in under 6
   questions; "more like this" for 4+ stars. Rating comments go along with it.
 - **The judge.** Every candidate is judged, even when only one draft came back. The judge rejects
   drafts most players would solve in about 5 questions; if every draft is rejected, another round
@@ -97,6 +97,33 @@ Bad with a note, and download everything as JSON.
 - **Yes/no host.** Reported answers you confirm become corrections in the host's instructions
   right away. Reports you don't review count after `FLAG_AUTO_ACCEPT_DAYS` days (default 3;
   `off` to only use confirmed ones). Dismissed reports never count.
+
+### Players and trolls
+
+Each browser gets an anonymous player id (a random number kept in the browser, nothing
+personal). It lets `/admin` count players and return visits, and it limits voting:
+
+- A rating is only accepted from a finished game (solved or gave up) of that puzzle, and each
+  player gets one rating per puzzle. Rating again replaces the earlier one.
+- Each player's results count once per puzzle, however many times they replay.
+- Stars use the typical (median) rating, so one 1-star or 5-star troll can't swing a puzzle.
+- Written comments reach the AI only after you press "Use it" on `/admin`.
+
+What it doesn't stop: someone who clears their browser data, uses private windows or several
+browsers gets a new id each time, so a determined troll can still add votes. That's why the
+public stage waits for 10 different players and only uses reports you confirm.
+
+**Stages.** Set `LEARN_STAGE` in both Vercel and the GitHub repository variables:
+
+| | `friends` (default) | `public` |
+|---|---|---|
+| Players to finish a puzzle before its solve rate counts | 1 | 10 |
+| Players to rate it before the rating counts | 1 | 10 |
+| Ratings without a finished game (from before this change) | counted | ignored |
+| Unreviewed "wrong answer" reports | count after 3 days | never |
+
+Switch to `public` before posting anywhere strangers will see it. `LEARN_MIN_PLAYS`,
+`LEARN_MIN_RATINGS` and `FLAG_AUTO_ACCEPT_DAYS` override single numbers.
 
 Optional switches: `GAME_LOG=off` stops saving games, `HOST_LESSONS=off` stops the host
 corrections, `LEARN_LOOKBACK_DAYS` (default 90) limits how far back lessons come from.

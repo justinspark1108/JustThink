@@ -10,7 +10,7 @@ export async function POST(request: NextRequest) {
     const limited = rateLimit(request, 'reveal');
     if (limited) return limited;
 
-    const { puzzleToken, playId, mode } = await request.json();
+    const { puzzleToken, playId, playerId, mode } = await request.json();
 
     const secret = await getTokenSecret();
     if (!secret) {
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    logReveal({ playId, puzzle, mode: mode === 'easy' ? 'easy' : 'hard' });
+    logReveal({ playId, playerId, puzzle, mode: mode === 'easy' ? 'easy' : 'hard' });
 
     return NextResponse.json({ success: true, solution: puzzle.solution });
   } catch (error) {
