@@ -48,8 +48,9 @@ jobs:
       AI_GENERATE_TIMEOUT_MS: '900000'
       AI_JUDGE_TIMEOUT_MS: '600000'
       # Thinking counts toward the token cap, so give it plenty of room.
-      AI_GENERATE_MAX_TOKENS: '32000'
-      AI_JUDGE_MAX_TOKENS: '16000'
+      # 32000 often ran out mid-thinking (Dec 22 and 23 lost 2 of 3 drafts); 64000 finished every test.
+      AI_GENERATE_MAX_TOKENS: '64000'
+      AI_JUDGE_MAX_TOKENS: '32000'
       DAILY_TIMEZONE: ${{ vars.DAILY_TIMEZONE || 'America/New_York' }}
       DAILY_LAUNCH_DATE: ${{ vars.DAILY_LAUNCH_DATE || '2026-12-05' }}
     steps:

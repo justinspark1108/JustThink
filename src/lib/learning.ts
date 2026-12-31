@@ -24,7 +24,8 @@ function envInt(name: string, fallback: number): number {
 }
 
 /** Finished games (or ratings) a puzzle needs before players' results count. */
-export const MIN_PLAYS = () => envInt('LEARN_MIN_PLAYS', 3);
+// Defaults suit a small group of players: one finished game or one rating is a signal.
+export const MIN_PLAYS = () => envInt('LEARN_MIN_PLAYS', 1);
 /** How far back to look for lessons. */
 const LOOKBACK_DAYS = () => envInt('LEARN_LOOKBACK_DAYS', 90);
 /** Days before an unreviewed flag counts. Set FLAG_AUTO_ACCEPT_DAYS=off to only use confirmed flags. */
@@ -162,19 +163,19 @@ export function verdictFor(s: PuzzleStats): Verdict {
   const min = MIN_PLAYS();
   const finished = s.solved + s.gaveUp;
   const enoughGames = finished >= min;
-  const enoughRatings = s.ratings >= Math.max(2, Math.ceil(min / 2));
+  const enoughRatings = s.ratings >= Math.max(1, Math.ceil(min / 2));
   const bad: string[] = [];
   const good: string[] = [];
 
   if (enoughRatings && s.avgRating !== null) {
-    if (s.avgRating <= 2.5) bad.push(`players rated it ${s.avgRating}/5`);
+    if (s.avgRating <= 3) bad.push(`players rated it ${s.avgRating}/5`);
     if (s.avgRating >= 4) good.push(`players rated it ${s.avgRating}/5`);
   }
   if (enoughGames && s.solveRate !== null) {
     const pct = Math.round(s.solveRate * 100);
     if (s.solveRate < 0.2) bad.push(`only ${pct}% of players solved it; most gave up, so it was probably unfair or too obscure`);
-    else if (s.solveRate === 1 && s.avgQuestionsToSolve !== null && s.avgQuestionsToSolve < 6) {
-      bad.push(`everyone solved it in about ${s.avgQuestionsToSolve} questions, so it was too easy`);
+    else if (s.solveRate >= 0.8 && s.avgQuestionsToSolve !== null && s.avgQuestionsToSolve < 6) {
+      bad.push(`players solved it in about ${s.avgQuestionsToSolve} question${s.avgQuestionsToSolve === 1 ? '' : 's'}, so it was too easy`);
     } else if (s.solveRate >= 0.3) {
       good.push(`${pct}% solved it${s.avgQuestionsToSolve !== null ? ` in about ${s.avgQuestionsToSolve} questions` : ''}`);
     }
@@ -219,7 +220,7 @@ export async function buildGeneratorFeedback(): Promise<string> {
       `  Solution: ${clip(s.solution, 400)}`,
       `  Why: ${v.reasons.join('; ').replace(/[.!\s]+$/, '')}.`,
     ];
-    if (!v.byOwner && s.comments.length) lines.push(`  Player comments: ${s.comments.join(' | ')}`);
+    if (s.comments.length) lines.push(`  Player comments: ${s.comments.join(' | ')}`);
     return lines.join('\n');
   };
 
