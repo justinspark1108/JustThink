@@ -31,6 +31,8 @@ export interface SavedGame {
   questionCount: number;
   guesses: number;
   solutionResult: SolutionResult | null;
+  /** Closest answer so far, 0 to 100, so the bulb never dims. Older saves have none. */
+  bestAccuracy?: number;
   revealedSolution: string | null;
   showSolution: boolean;
   gaveUp: boolean;
@@ -99,6 +101,14 @@ export function getPlayerId(): string | null {
 
 export function loadGame(puzzleId: string): SavedGame | null {
   return read<SavedGame>(GAME_PREFIX + puzzleId);
+}
+
+/** How bright the bulb is: 0 before any answer, 4 once solved. Only judged answers count. */
+export function bulbLevel(game: Pick<SavedGame, 'solutionResult' | 'bestAccuracy'> | null): number {
+  if (!game?.solutionResult) return 0;
+  if (game.solutionResult.status === 'correct') return 4;
+  const best = Math.max(game.bestAccuracy ?? 0, game.solutionResult.accuracy);
+  return best >= 65 ? 3 : best >= 50 ? 2 : 1;
 }
 
 export function saveGame(puzzleId: string, game: SavedGame) {

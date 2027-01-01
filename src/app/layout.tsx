@@ -1,12 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Geist_Mono } from "next/font/google";
+import { Atkinson_Hyperlegible_Next, Geist_Mono, Limelight } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import { ThemeProvider } from "next-themes";
 
-const inter = Inter({
-  variable: "--font-inter",
+// Everything people read. Drawn by the Braille Institute to keep letters easy to tell apart.
+const reading = Atkinson_Hyperlegible_Next({
+  variable: "--font-reading",
   subsets: ["latin"],
+});
+
+// The name in the header only, never for reading text.
+const limelight = Limelight({
+  variable: "--font-limelight",
+  subsets: ["latin"],
+  weight: "400",
 });
 
 const geistMono = Geist_Mono({
@@ -15,7 +23,7 @@ const geistMono = Geist_Mono({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#15151d",
+  themeColor: "#121214",
   colorScheme: "dark",
 };
 
@@ -37,9 +45,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark" style={{ colorScheme: "dark" }} suppressHydrationWarning>
+    <html lang="en" className={`dark ${reading.variable} ${geistMono.variable} ${limelight.variable}`} style={{ colorScheme: "dark" }} suppressHydrationWarning>
       <body
-        className={`${inter.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
+        className="antialiased bg-background text-foreground"
         suppressHydrationWarning
       >
         <ThemeProvider

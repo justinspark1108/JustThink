@@ -5,12 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
-import { Send, HelpCircle, CheckCircle2, AlertCircle, XCircle, Loader2, Mic, MicOff, AlertTriangle, ArrowLeft, Star, Flag } from 'lucide-react';
-import { LogoMark } from '@/components/logo-mark';
+import { Send, CheckCircle2, AlertCircle, XCircle, Loader2, Mic, MicOff, AlertTriangle, ArrowLeft, Star, Flag } from 'lucide-react';
+import { NoirBulb } from '@/components/noir/noir-bulb';
 import { cn } from '@/lib/utils';
 import {
+  bulbLevel,
   getPlayerId,
   loadGame,
   randomId,
@@ -71,6 +71,9 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
   const [guesses, setGuesses] = useState(saved?.guesses ?? 0);
   const [solutionText, setSolutionText] = useState('');
   const [solutionResult, setSolutionResult] = useState<SolutionResult | null>(saved?.solutionResult ?? null);
+  const [bestAccuracy, setBestAccuracy] = useState(saved?.bestAccuracy ?? saved?.solutionResult?.accuracy ?? 0);
+  // Answers judged since this page opened: each one swings and flickers the bulb.
+  const [beat, setBeat] = useState(0);
   const [showSolution, setShowSolution] = useState(saved?.showSolution ?? false);
   const [revealedSolution, setRevealedSolution] = useState<string | null>(saved?.revealedSolution ?? null);
   const [gaveUp, setGaveUp] = useState(saved?.gaveUp ?? false);
@@ -91,6 +94,11 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
   const [speechSupported, setSpeechSupported] = useState(false);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const lastMessageRef = useRef<HTMLDivElement>(null);
+  const bulbRef = useRef<HTMLDivElement>(null);
+  const answerRef = useRef<HTMLDivElement>(null);
+  // Cancels the trip back down from the bulb.
+  const cancelReturnRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelReturnRef.current?.(), []);
   // Bumped on unmount, so responses that arrive after the player leaves are ignored.
   const gameRef = useRef(0);
   useEffect(() => {
@@ -99,6 +107,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
   }, []);
 
   const isSolved = solutionResult?.status === 'correct';
+  const level = bulbLevel({ solutionResult, bestAccuracy });
   // Giving up ends the game too: no more questions or guesses.
   const isFinished = isSolved || gaveUp;
   const finish = useMemo<GameFinish | null>(() => (isFinished
@@ -109,10 +118,10 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
   useEffect(() => {
     if (!persist) return;
     saveGame(puzzle.id, {
-      playId, mode: gameMode, messages, history, questionCount, guesses, solutionResult,
+      playId, mode: gameMode, messages, history, questionCount, guesses, solutionResult, bestAccuracy,
       revealedSolution, showSolution, gaveUp, ratingSubmitted,
     });
-  }, [persist, puzzle.id, playId, gameMode, messages, history, questionCount, guesses, solutionResult, revealedSolution, showSolution, gaveUp, ratingSubmitted]);
+  }, [persist, puzzle.id, playId, gameMode, messages, history, questionCount, guesses, solutionResult, bestAccuracy, revealedSolution, showSolution, gaveUp, ratingSubmitted]);
 
   // Report the finish once (the parent records results / streaks).
   const reportedRef = useRef(false);
@@ -242,12 +251,44 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
     }
   };
 
+  // On small screens the bulb is out of sight while you type an answer. Go up to
+  // it while the answer is judged, and return a function that brings you back to
+  // the result. Does nothing if the bulb is already visible, if the player prefers
+  // less motion, or once the player scrolls or presses a key.
+  const visitBulb = () => {
+    const stay = (_delay: number) => {};
+    const top = bulbRef.current?.getBoundingClientRect().top ?? 0;
+    if (top >= 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return stay;
+
+    cancelReturnRef.current?.();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const events = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+    let active = true;
+    const cancel = () => {
+      active = false;
+      clearTimeout(timer);
+      events.forEach(e => window.removeEventListener(e, cancel));
+    };
+    events.forEach(e => window.addEventListener(e, cancel, { passive: true }));
+    cancelReturnRef.current = cancel;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    return (delay: number) => {
+      if (!active) return;
+      timer = setTimeout(() => {
+        cancel();
+        answerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, delay);
+    };
+  };
+
   const submitSolution = async () => {
     if (!solutionText.trim() || isSubmitting || isFinished) return;
 
     const gameId = gameRef.current;
     setIsSubmitting(true);
     setError(null);
+    const returnToAnswer = visitBulb();
 
     try {
       const response = await fetch('/api/solution', {
@@ -268,14 +309,22 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
       if (data.success) {
         setGuesses(prev => prev + 1);
         setSolutionResult(data.evaluation);
+        setBestAccuracy(prev => Math.max(prev, data.evaluation.accuracy));
+        setBeat(prev => prev + 1);
+        returnToAnswer(data.evaluation.status === 'correct' ? 3600 : 2600);
         if (data.solution) {
           setRevealedSolution(data.solution);
         }
       } else {
+        // The message shows at the top, next to the bulb, so stay there.
         setError(data.error || 'Failed to evaluate solution.');
+        cancelReturnRef.current?.();
       }
     } catch {
-      if (gameId === gameRef.current) setError('Connection error. Please try again.');
+      if (gameId === gameRef.current) {
+        setError('Connection error. Please try again.');
+        cancelReturnRef.current?.();
+      }
     } finally {
       if (gameId === gameRef.current) setIsSubmitting(false);
     }
@@ -382,9 +431,9 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
 
   const getAnswerColor = (answer: string) => {
     switch (answer) {
-      case 'YES': return 'bg-primary/15 text-[var(--yellow-glow)] border-primary/40';
-      case 'NO': return 'bg-muted text-foreground border-border';
-      case 'NOT RELEVANT': return 'bg-transparent text-foreground/85 border-dashed border-muted-foreground/60';
+      case 'YES': return 'bg-primary text-primary-foreground border-primary';
+      case 'NO': return 'bg-[var(--bone)] text-primary-foreground border-[var(--bone)]';
+      case 'NOT RELEVANT': return 'bg-transparent text-foreground border-dashed border-muted-foreground';
       default: return '';
     }
   };
@@ -410,28 +459,32 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
   const showRating = isFinished || showSolution;
 
   return (
-      <div className="space-y-6">
-        {/* Puzzle Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Badge variant="outline" className={cn(
-              'capitalize text-muted-foreground'
-            )}>
-              {gameMode === 'easy' ? '🟢 Easy' : '🔴 Hard'}
+      <div className="room space-y-5 sm:space-y-6" data-level={level}>
+        {/* The bulb, with the puzzle's details on either side */}
+        <div ref={bulbRef} className="relative -mt-8 mb-0 h-[226px] pt-4 flex items-start justify-between">
+          <NoirBulb
+            level={level}
+            beat={beat}
+            checking={isSubmitting}
+            bloom={isSolved && beat > 0}
+            className="absolute top-0 left-1/2 -translate-x-1/2"
+          />
+          <div className="relative flex flex-col items-start gap-2 sm:flex-row sm:items-center">
+            <Badge variant="outline" className="bg-card capitalize">
+              {gameMode === 'easy' ? 'Easy' : 'Hard'}
             </Badge>
             {puzzle.number !== undefined && (
-              <Badge variant="outline">#{puzzle.number}</Badge>
+              <Badge variant="outline" className="bg-card">#{puzzle.number}</Badge>
             )}
-            <Badge variant="outline" className="capitalize">
+            <Badge variant="outline" className="bg-card capitalize">
               {puzzle.theme}
             </Badge>
           </div>
-          <div className="flex items-center gap-2">
-            <Badge variant="secondary" className="flex items-center gap-1">
-              <HelpCircle className="h-3 w-3" />
+          <div className="relative flex flex-col items-end gap-2 sm:flex-row sm:items-center">
+            <Badge variant="outline" className="bg-card">
               {questionCount} question{questionCount === 1 ? '' : 's'}
             </Badge>
-            <Button variant="ghost" size="sm" onClick={onExit}>
+            <Button variant="outline" className="h-11 dark:bg-card" onClick={onExit}>
               <ArrowLeft className="h-4 w-4 mr-1" />
               Back
             </Button>
@@ -450,34 +503,31 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
         {/* Two Column Layout for larger screens */}
         <div className="grid lg:grid-cols-2 gap-6">
           {/* Left: Scenario Card */}
-          <Card className="border-2 lg:sticky lg:top-24 lg:self-start">
+          <Card className="lg:sticky lg:top-24 lg:self-start">
             <CardHeader className="pb-3">
-              <CardTitle className="text-lg font-semibold flex items-center gap-2">
-                <div className="p-1 rounded bg-primary/10">
-                  <LogoMark className="h-4 w-4 text-primary" />
-                </div>
+              <CardTitle className="text-lg">
                 The Puzzle
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-base leading-relaxed font-medium">{puzzle.scenario}</p>
+              <p className="text-[1.375rem] leading-[1.55] font-medium">{puzzle.scenario}</p>
             </CardContent>
           </Card>
 
           {/* Right: Chat Interface */}
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
+              <CardTitle className="text-lg">
                 Ask Yes/No Questions
                 {gameMode === 'easy' && (
-                  <span className="ml-2 text-xs text-primary">💡 Hints on</span>
+                  <span className="ml-2 text-xs text-primary">Hints on</span>
                 )}
-                {speechSupported && <span className="text-xs ml-2">(voice enabled)</span>}
+                {speechSupported && <span className="hidden sm:inline text-xs font-medium text-muted-foreground ml-2">(voice enabled)</span>}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               {/* Messages */}
-              <div className="space-y-3 max-h-80 overflow-y-auto pr-2">
+              <div className="space-y-3 max-h-96 overflow-y-auto pr-2">
                 {messages.length === 0 && !isAsking && (
                   <p className="text-sm text-muted-foreground text-center py-8">
                     Ask a question to start investigating...
@@ -497,7 +547,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge
                           variant="outline"
-                          className={cn('px-3 py-1.5 text-sm font-medium', getAnswerColor(msg.content))}
+                          className={cn('px-3.5 py-1.5 text-sm font-bold', getAnswerColor(msg.content))}
                         >
                           {msg.content}
                         </Badge>
@@ -529,12 +579,12 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                         ) : msg.eventId ? (
                           <button
                             type="button"
-                            className="p-1 text-muted-foreground/50 hover:text-muted-foreground"
+                            className="p-2.5 text-muted-foreground/70 hover:text-foreground"
                             onClick={() => setFlagOpen(msg.id)}
                             title="Report a wrong answer"
                             aria-label="Report a wrong answer"
                           >
-                            <Flag className="h-3 w-3" />
+                            <Flag className="h-4 w-4" />
                           </button>
                         ) : null}
                       </div>
@@ -554,7 +604,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                       </Badge>
                     )}
                     {msg.type === 'question' && (
-                      <div className="bg-primary/10 px-3 py-1.5 rounded-lg text-sm max-w-[80%]">
+                      <div className="bg-[#47474e] text-white px-3.5 py-2 rounded-lg text-sm max-w-[86%]">
                         {msg.content}
                       </div>
                     )}
@@ -576,10 +626,11 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
                   onKeyDown={handleKeyPress}
-                  placeholder="Is there anyone else involved?"
+                  placeholder="Ask a question..."
+                  aria-label="Your yes/no question"
                   maxLength={300}
                   disabled={isAsking || isFinished}
-                  className="flex-1"
+                  className="h-12 flex-1"
                 />
                 {speechSupported && (
                   <Button
@@ -588,7 +639,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                     size="icon"
                     onClick={toggleListening}
                     disabled={isAsking || isFinished}
-                    className={cn(isListening && 'animate-pulse')}
+                    className={cn('size-12', isListening && 'animate-pulse')}
                     title={isListening ? 'Stop listening' : 'Start voice input'}
                   >
                     {isListening ? (
@@ -602,6 +653,8 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                   onClick={askQuestion}
                   disabled={!question.trim() || isAsking || isFinished}
                   size="icon"
+                  className="size-12"
+                  aria-label="Send question"
                 >
                   <Send className="h-4 w-4" />
                 </Button>
@@ -617,14 +670,9 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
         </div>
 
         {/* Solution Section */}
-        <Separator />
-
-        <Card className={cn(
-          solutionResult?.status === 'correct' && 'answer-glow',
-          solutionResult?.status === 'partial' && 'border-primary/40'
-        )}>
+        <Card ref={answerRef}>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
+            <CardTitle className="text-lg">
               Think you know the answer?
             </CardTitle>
           </CardHeader>
@@ -634,8 +682,8 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
               <div className="flex items-start gap-3 p-4 rounded-lg bg-muted/50">
                 {getResultIcon(solutionResult.status)}
                 <div className="space-y-1">
-                  <p className="font-semibold">{getResultTitle(solutionResult.status)}</p>
-                  <p className="text-sm text-muted-foreground">{solutionResult.feedback}</p>
+                  <p className="text-lg font-semibold">{getResultTitle(solutionResult.status)}</p>
+                  <p className="text-sm">{solutionResult.feedback}</p>
                   {solutionResult.accuracy < 100 && solutionResult.accuracy >= 50 && (
                     <p className="text-xs text-muted-foreground">
                       Accuracy: {solutionResult.accuracy}%
@@ -661,7 +709,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                   <Button
                     onClick={submitSolution}
                     disabled={!solutionText.trim() || isSubmitting}
-                    className="flex-1"
+                    className="h-12 flex-1"
                   >
                     {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     Submit Answer
@@ -671,9 +719,10 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                       variant="outline"
                       onClick={revealSolution}
                       disabled={isRevealing}
+                      className="h-12"
                     >
                       {isRevealing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                      {solutionResult ? 'Reveal Solution' : 'Give Up'}
+                      {solutionResult ? 'Reveal' : 'Give Up'}
                     </Button>
                   )}
                 </div>
@@ -688,7 +737,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                 variant="outline"
                 onClick={revealSolution}
                 disabled={isRevealing}
-                className="w-full"
+                className="h-12 w-full"
               >
                 {isRevealing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 See Full Solution
@@ -699,7 +748,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
             {showSolution && revealedSolution && (
               <div className="answer-glow p-4 rounded-lg bg-muted/50 border">
                 <h4 className="font-semibold mb-2 text-[var(--yellow-glow)]">The Solution:</h4>
-                <p className="text-sm text-muted-foreground leading-relaxed">
+                <p className="text-base leading-[1.6]">
                   {revealedSolution}
                 </p>
               </div>
@@ -714,7 +763,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
         {showRating && (
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
+              <CardTitle className="text-lg">
                 How was this puzzle?
               </CardTitle>
             </CardHeader>
@@ -743,7 +792,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                             'h-6 w-6 transition-colors',
                             (hoveredStar || userRating) >= star
                               ? 'fill-primary text-primary'
-                              : 'text-muted-foreground/30'
+                              : 'text-muted-foreground/60'
                           )}
                         />
                       </button>
@@ -769,8 +818,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
                     onClick={submitRating}
                     disabled={userRating === 0 || isSubmittingRating}
                     variant="outline"
-                    size="sm"
-                    className="w-full sm:w-auto"
+                    className="h-12 w-full sm:w-auto"
                   >
                     {isSubmittingRating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     Submit Rating
@@ -786,7 +834,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
           <Button
             variant="outline"
             onClick={onExit}
-            className="gap-2"
+            className="h-11 gap-2"
           >
             {exitLabel}
           </Button>

@@ -8,8 +8,9 @@ import { PuzzleGame, type GamePuzzle, type GameFinish } from '@/components/game/
 import { ShareCard } from '@/components/game/share-card';
 import { Loader2, AlertTriangle, CalendarDays, Flame, CheckCircle2, Flag, PlayCircle } from 'lucide-react';
 import { LogoMark } from '@/components/logo-mark';
-import { cn } from '@/lib/utils';
+import { NoirBulb } from '@/components/noir/noir-bulb';
 import {
+  bulbLevel,
   currentStreak,
   loadGame,
   loadResults,
@@ -142,16 +143,18 @@ export default function Home() {
 
   const dailyStatus = daily ? statusFor(daily.date, daily.id) : 'new';
   const todayResult = daily ? results[daily.date] : undefined;
+  // Before the first answer the filament just glimmers, so the page isn't dark.
+  const homeLevel = todayResult?.outcome === 'solved' ? 4 : Math.max(1, daily && !active ? bulbLevel(loadGame(daily.id)) : 1);
   const pastDays = archive.filter(a => a.date !== daily?.date);
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="reading min-h-screen bg-background flex flex-col">
       {/* Header */}
-      <header className="border-b border-border/40 backdrop-blur-sm bg-background/80 sticky top-0 z-50">
-        <div className="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
+      <header className="border-b border-border/60 bg-background sticky top-0 z-50">
+        <div className="max-w-4xl mx-auto px-4 py-2.5 flex items-center justify-between">
           <button type="button" className="flex items-center gap-2" onClick={exitToHome}>
-            <LogoMark className="h-7 w-7 text-primary" />
-            <h1 className="text-xl font-semibold tracking-tight">Just Think</h1>
+            <LogoMark className="h-10 w-10" />
+            <h1 className="font-logo text-[1.625rem] leading-none text-[var(--bone)]">Just Think</h1>
           </button>
           <div className="flex items-center gap-3">
             {streak > 0 && (
@@ -212,21 +215,18 @@ export default function Home() {
 
         {/* Home */}
         {!active && !loadingLabel && (
-          <div className="flex flex-col items-center space-y-8">
-            <div className="text-center space-y-3 pt-4">
-              <div className="flex justify-center mb-2">
-                <div className="p-4 rounded-full bg-primary/10">
-                  <LogoMark className="h-14 w-14 text-primary" />
-                </div>
-              </div>
-              <h2 className="text-3xl font-bold">One mystery a day</h2>
-              <p className="text-muted-foreground max-w-md">
+          <div className="room flex flex-col items-center space-y-8" data-level={homeLevel}>
+            <div className="relative -mt-8 pt-[242px] text-center space-y-3">
+              {/* Today's bulb: as bright as your best answer so far. */}
+              <NoirBulb level={homeLevel} className="absolute top-0 left-1/2 -translate-x-1/2" />
+              <h2 className="relative text-3xl font-bold">One mystery a day</h2>
+              <p className="relative text-muted-foreground max-w-md">
                 Everyone gets the same puzzle. Ask yes/no questions until you crack it, then compare notes.
               </p>
             </div>
 
             {/* Today's puzzle */}
-            <Card className="w-full max-w-md border-2 border-primary/30">
+            <Card className="w-full max-w-md ">
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center justify-between text-lg">
                   <span className="flex items-center gap-2">
@@ -249,7 +249,7 @@ export default function Home() {
                       {dailyStatus === 'gave-up' && ' · You gave up on this one'}
                       {dailyStatus === 'in-progress' && ' · In progress'}
                     </p>
-                    <Button className="w-full" size="lg" onClick={() => openDaily()}>
+                    <Button className="h-12 w-full text-base" onClick={() => openDaily()}>
                       {dailyStatus === 'new' && <><PlayCircle className="mr-2 h-4 w-4" />Play</>}
                       {dailyStatus === 'in-progress' && <><PlayCircle className="mr-2 h-4 w-4" />Continue</>}
                       {(dailyStatus === 'solved' || dailyStatus === 'gave-up') && <><CheckCircle2 className="mr-2 h-4 w-4" />See results</>}
@@ -258,7 +258,7 @@ export default function Home() {
                 ) : dailyError ? (
                   <div className="space-y-3">
                     <p className="text-sm text-muted-foreground">{dailyError}</p>
-                    <Button variant="outline" className="w-full" onClick={() => openDaily()}>Try again</Button>
+                    <Button variant="outline" className="h-12 w-full" onClick={() => openDaily()}>Try again</Button>
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -273,9 +273,9 @@ export default function Home() {
             {pastDays.length > 0 && (
               <Card className="w-full max-w-md">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-medium text-muted-foreground">Previous days</CardTitle>
+                  <CardTitle className="text-lg">Previous days</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-1 max-h-72 overflow-y-auto">
+                <CardContent className="space-y-1 max-h-96 overflow-y-auto px-3">
                   {pastDays.map(entry => {
                     const status = statusFor(entry.date, `daily-${entry.date}`);
                     return (
@@ -283,16 +283,16 @@ export default function Home() {
                         key={entry.date}
                         type="button"
                         onClick={() => openDaily(entry.date)}
-                        className="w-full flex items-center justify-between rounded-md px-3 py-2 text-sm hover:bg-muted transition-colors"
+                        className="w-full flex items-center justify-between gap-3 rounded-md px-3 py-3 text-left text-sm hover:bg-muted transition-colors"
                       >
-                        <span className="flex items-center gap-2">
-                          <span className="font-medium">#{entry.number}</span>
+                        <span className="flex flex-wrap items-center gap-x-2">
+                          <span className="font-semibold">#{entry.number}</span>
                           <span className="text-muted-foreground">{formatDate(entry.date)}</span>
-                          <span className="text-xs capitalize text-muted-foreground">· {entry.theme}</span>
+                          <span className="text-xs capitalize text-muted-foreground">{entry.theme}</span>
                         </span>
-                        {status === 'solved' && <CheckCircle2 className="h-4 w-4 text-primary" />}
-                        {status === 'gave-up' && <Flag className="h-4 w-4 text-muted-foreground" />}
-                        {status === 'in-progress' && <span className="text-xs text-muted-foreground">In progress</span>}
+                        {status === 'solved' && <span className="flex shrink-0 items-center gap-1 text-xs text-primary"><LogoMark className="h-7 w-7" />Solved</span>}
+                        {status === 'gave-up' && <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"><Flag className="h-4 w-4" />Gave up</span>}
+                        {status === 'in-progress' && <span className="shrink-0 text-xs text-muted-foreground">In progress</span>}
                       </button>
                     );
                   })}
