@@ -47,6 +47,8 @@ interface PuzzleGameProps {
   mode: GameMode;
   onExit: () => void;
   exitLabel: string;
+  /** Shown in the header, which the phone layout draws itself. */
+  streak: number;
   /** Save progress in localStorage so the player can come back later. */
   persist?: boolean;
   /** Called once when the player solves or gives up. */
@@ -55,7 +57,7 @@ interface PuzzleGameProps {
   renderFinished?: (result: GameFinish) => React.ReactNode;
 }
 
-export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, onFinish, renderFinished }: PuzzleGameProps) {
+export function PuzzleGame({ puzzle, mode, onExit, exitLabel, streak, persist = false, onFinish, renderFinished }: PuzzleGameProps) {
   // Restore saved progress once, on first render.
   const [saved] = useState<SavedGame | null>(() => (persist ? loadGame(puzzle.id) : null));
 
@@ -691,6 +693,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, persist = false, o
         onToggleListening={toggleListening}
         onExit={onExit}
         exitLabel={exitLabel}
+        streak={streak}
       />
     );
   }

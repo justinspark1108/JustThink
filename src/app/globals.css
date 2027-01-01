@@ -189,20 +189,20 @@
 @keyframes bulb-bloom { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.16); } }
 
 /* The game on a phone: one screen, with a small bulb hanging beside the puzzle. */
-.phone-bulb { width: 195px; height: 113px; right: -53px; }
+.phone-bulb { width: 195px; height: 113px; right: -58px; }
 .phone-game .bulb-glow { opacity: calc(var(--glow) * 0.6); }
 .phone-scenario {
-  margin-top: 2px;
-  padding-bottom: 12px;
+  padding-bottom: 8px;
   /* Fades the last line of a puzzle that is too long to fit, as a sign that it scrolls. */
-  mask-image: linear-gradient(to top, transparent, #000 14px);
+  mask-image: linear-gradient(to top, transparent, #000 12px);
 }
+.phone-prompt { transition: background-color 1000ms 700ms, border-color 1000ms 700ms; }
 .phone-game [role="log"] [data-slot="button"] { min-height: 2.5rem; }
-.phone-puzzle { min-height: 120px; }
-.phone-game[data-keyboard] .phone-scenario { margin-top: 10px; }
-.phone-game[data-tight] .phone-puzzle { min-height: 92px; }
-.phone-game[data-tight] .phone-bulb { width: 156px; height: 90px; right: -34px; }
-.phone-game[data-tight] [role="log"] { padding-block: 6px; }
+.phone-puzzle { min-height: 122px; }
+.phone-game[data-keyboard] .phone-puzzle { padding-top: 10px; }
+.phone-game[data-tight] .phone-puzzle { min-height: 0; padding-block: 6px; }
+.phone-game[data-tight] .phone-bulb { width: 112px; height: 65px; right: -18px; }
+.phone-game[data-tight] [role="log"] { padding-block: 4px; }
 .phone-game[data-tight] .phone-composer { padding-block: 4px; }
 .phone-game[data-tight] .phone-composer > * + * { margin-top: 4px; }
 /* Ask is bone-coloured and Solve is yellow, so it is clear which one you are typing in. */
@@ -215,7 +215,7 @@
 .phone-composer[data-mode="solve"] [data-slot="textarea"] { border-color: var(--yellow); }
 
 @media (prefers-reduced-motion: reduce) {
-  .noir-bulb, .noir-bulb *, .room [data-slot="card"] {
+  .noir-bulb, .noir-bulb *, .room [data-slot="card"], .phone-prompt {
     animation: none !important;
     transition: none !important;
   }
