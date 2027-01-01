@@ -47,7 +47,7 @@ export interface DailyResult {
 }
 
 const GAME_PREFIX = 'justthink:game:';
-const PLAYER_KEY = 'justthink:player';
+export const PLAYER_KEY = 'justthink:player';
 const RESULTS_KEY = 'justthink:daily-results';
 
 function read<T>(key: string): T | null {

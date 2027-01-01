@@ -27,12 +27,13 @@ export const RATE_LIMITS = {
   rate: { limit: 10, windowMs: 60_000 },
   daily: { limit: 60, windowMs: 60_000 },
   flag: { limit: 20, windowMs: 60_000 },
+  visit: { limit: 30, windowMs: 60_000 },
   admin: { limit: 10, windowMs: 60_000 },
 } as const;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;
 
-function clientIp(request: NextRequest): string {
+export function clientIp(request: NextRequest): string {
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) return forwarded.split(',')[0].trim();
   return request.headers.get('x-real-ip') || 'unknown';
@@ -82,6 +83,8 @@ export const LIMITS = {
   question: 300,
   userSolution: 2000,
   historyEntries: 60,
+  /** All of the history's questions together: far more than a real game, but caps the cost of one call. */
+  historyChars: 6000,
   historyAnswer: 20,
   ratingFeedback: 1000,
   flagNote: 500,

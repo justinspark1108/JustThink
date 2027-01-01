@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getTokenSecret } from '@/lib/config';
+import { aiBudget } from '@/lib/ai-budget';
 import { chatCompletion } from '@/lib/ai';
 import { openPuzzle } from '@/lib/puzzle-token';
 import { rateLimit, cleanText, tooLong, LIMITS } from '@/lib/guard';
@@ -40,6 +41,8 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+    const overBudget = await aiBudget(request, secret);
+    if (overBudget) return overBudget;
     const { scenario, solution: actualSolution } = puzzle;
 
     const systemPrompt = `You are evaluating a player's solution to a lateral thinking puzzle.

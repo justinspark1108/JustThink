@@ -17,6 +17,7 @@ import {
   type DailyResult,
   type GameMode,
 } from '@/lib/daily-client';
+import { recordVisit } from '@/lib/visit-client';
 
 interface DailyPuzzle extends GamePuzzle {
   date: string;
@@ -85,6 +86,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    void recordVisit();
     setResults(loadResults());
     loadDaily();
     loadArchive();
