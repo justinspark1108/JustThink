@@ -9,6 +9,7 @@ import {
   THEMES, type PuzzleTheme, type PromptOptions, type TwistType, type Difficulty,
   getPromptVersion, pickSeeds, isTwistType,
 } from '@/lib/puzzle-prompts';
+import { withDefaultQuestion, withQuestion } from '@/lib/question';
 
 export { THEMES, type PuzzleTheme };
 
@@ -17,6 +18,7 @@ export function isTheme(value: unknown): value is PuzzleTheme {
 }
 
 export interface GeneratedPuzzle {
+  /** What players see, ending with its open question. */
   scenario: string;
   solution: string;
   /** The hidden fact in one line, when the prompt version asks for it. */
@@ -44,7 +46,9 @@ export function parsePuzzle(content: string, reasoning = ''): GeneratedPuzzle | 
   const solution = typeof parsed?.solution === 'string' ? parsed.solution.trim() : '';
   const twist = typeof parsed?.twist === 'string' ? parsed.twist.trim() : '';
   if (!scenario || !solution) return null;
-  const puzzle: GeneratedPuzzle = { scenario, solution };
+  // A missing or yes/no question is replaced rather than costing us the whole puzzle.
+  const question = typeof parsed?.question === 'string' ? parsed.question : undefined;
+  const puzzle: GeneratedPuzzle = { scenario: withQuestion(scenario, question), solution };
   if (twist) puzzle.twist = twist;
   if (isTwistType(parsed?.twistType)) puzzle.twistType = parsed.twistType;
   return puzzle;
@@ -107,8 +111,10 @@ Set "fatalFlaw" to true if the scenario contradicts the solution, the solution i
 
 Set "tooEasy" to true if most players would solve it within about 5 questions: the first explanation that comes to mind is the answer, or the hidden fact is an everyday event that the scenario all but names. Score a too-easy candidate below 50.
 
+Each scenario ends with a short question to the players. Set "badQuestion" to true if that question can be answered yes or no, doesn't fit the scenario, or gives away or hints at any part of the solution. A bad question gets replaced, so don't lower the score for it or call it a fatal flaw.
+
 Return ONLY valid JSON, no markdown fences:
-{"evaluations": [{"index": 0, "score": 0-100, "fatalFlaw": false, "tooEasy": false, "notes": "one or two sentences"}]}`;
+{"evaluations": [{"index": 0, "score": 0-100, "fatalFlaw": false, "tooEasy": false, "badQuestion": false, "notes": "one or two sentences"}]}`;
 
 async function judgeCandidates(candidates: GeneratedPuzzle[], difficulty?: Difficulty, playerFeedback?: string): Promise<JudgedCandidate[]> {
   const listing = (difficulty ? `Target difficulty: ${difficulty}. Prefer the candidate that fits it.\n\n` : '') + candidates
@@ -141,11 +147,12 @@ async function judgeCandidates(candidates: GeneratedPuzzle[], difficulty?: Diffi
 
   return candidates.map((c, i) => {
     const e = evaluations.find((x: { index?: unknown }) => Number(x?.index) === i) as
-      | { score?: unknown; fatalFlaw?: unknown; tooEasy?: unknown; notes?: unknown }
+      | { score?: unknown; fatalFlaw?: unknown; tooEasy?: unknown; badQuestion?: unknown; notes?: unknown }
       | undefined;
     const score = Number(e?.score);
     return {
       ...c,
+      scenario: e?.badQuestion === true ? withDefaultQuestion(c.scenario) : c.scenario,
       score: Number.isFinite(score) ? Math.round(Math.min(100, Math.max(0, score))) : null,
       fatalFlaw: e?.fatalFlaw === true,
       tooEasy: e?.tooEasy === true,
