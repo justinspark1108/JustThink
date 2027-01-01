@@ -38,13 +38,13 @@ export function ShareCard({ number, theme, result, streak }: ShareCardProps) {
   };
 
   return (
-    <Card className="border-primary/30">
+    <Card >
       <CardHeader className="pb-3">
-        <CardTitle className="text-sm font-medium text-muted-foreground">Share your result</CardTitle>
+        <CardTitle className="text-lg">Share your result</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <pre className="whitespace-pre-wrap rounded-lg bg-muted/50 p-3 text-sm font-sans">{text}</pre>
-        <Button onClick={share} className="w-full sm:w-auto gap-2">
+        <Button onClick={share} className="h-12 w-full sm:w-auto gap-2">
           {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
           {copied ? 'Copied!' : 'Share'}
         </Button>

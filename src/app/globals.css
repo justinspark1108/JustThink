@@ -6,7 +6,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-sans: var(--font-reading), system-ui, sans-serif;
+  --font-logo: var(--font-limelight), serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -44,18 +45,20 @@
 }
 
 :root {
-  /* Just Think palette: dark only, one yellow accent. */
-  --page: #15151d;
-  --surface: #1e1e29;
-  --line: #2b2b38;
-  --yellow: #ffd43b;
-  --yellow-deep: #e6b800;
-  --yellow-glow: #ffe58a;
-  --ink: #ececf0;
-  --ink-muted: #9a9aa6;
+  /* Just Think palette: a dark noir room, one yellow light, bone-white text. */
+  --page: #121214;
+  --surface: #1c1c1f;
+  --line: #3a3a40;
+  --yellow: #ffc91f;
+  --yellow-deep: #ffd75a;
+  --yellow-shade: #e39a00;
+  --yellow-glow: #ffe07a;
+  --bone: #f2ead6;
+  --ink: #fffdf6;
+  --ink-muted: #ddd6c6;
 
   color-scheme: dark;
-  --radius: 0.75rem;
+  --radius: 0.5rem;
   --background: var(--page);
   --foreground: var(--ink);
   --card: var(--surface);
@@ -72,7 +75,7 @@
   --accent-foreground: var(--ink);
   --destructive: oklch(0.704 0.191 22.216);
   --border: var(--line);
-  --input: var(--line);
+  --input: #8d8778;
   --ring: var(--yellow);
   --chart-1: var(--yellow);
   --chart-2: var(--yellow-glow);
@@ -98,21 +101,122 @@
   }
 }
 
-/* The "aha" moment: a soft yellow glow, never a flood. */
-.answer-glow {
-  border-color: color-mix(in srgb, var(--yellow-glow) 55%, transparent);
-  box-shadow: 0 0 28px -6px color-mix(in srgb, var(--yellow-glow) 45%, transparent);
-  animation: answer-glow-in 900ms ease-out;
+/* Reading sizes for the game. Larger and a little heavier than Tailwind's defaults. */
+.reading {
+  --text-xs: 1rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 1.125rem;
+  --text-sm--line-height: 1.55;
+  --text-base: 1.1875rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.3125rem;
+  --text-lg--line-height: 1.35;
+  --font-weight-medium: 600;
+  --font-weight-semibold: 700;
+  font-weight: 500;
+  /* The glow may reach past a phone's edges; never scroll sideways for it. */
+  overflow-x: clip;
 }
 
-@keyframes answer-glow-in {
-  from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--yellow-glow) 0%, transparent);
-  }
+/* Typing boxes are the darkest thing on a card, so what you write stands out. */
+.reading :is([data-slot="input"], [data-slot="textarea"]) { background-color: var(--page); }
+/* Switched-off buttons stay readable instead of fading out. */
+.reading [data-slot="button"]:disabled {
+  opacity: 1;
+  background-color: #2f2f34;
+  color: #b8b2a4;
 }
+.reading [data-slot="card"] { gap: 0.25rem; }
+
+/* The room: cards catch a little more light as the bulb brightens. */
+@layer base {
+  /* Keeps cards above the glow, and still lets a card opt into sticky. */
+  .room [data-slot="card"] { position: relative; }
+}
+.room [data-slot="card"] {
+  box-shadow: none;
+  transition: background-color 1000ms 700ms, border-color 1000ms 700ms;
+}
+.room[data-level="0"] { --surface-lit: #1c1c1f; --rim: #4a4a50; }
+.room[data-level="1"] { --surface-lit: #1e1d1e; --rim: #574f42; }
+.room[data-level="2"] { --surface-lit: #211f1d; --rim: #6b5c36; }
+.room[data-level="3"] { --surface-lit: #25221c; --rim: #a07e2c; }
+.room[data-level="4"] { --surface-lit: #2a261b; --rim: #ffc91f; }
+.room { --card: var(--surface-lit); --border: var(--rim); }
+
+/* The bulb. Every level is a set of colours; the drawing never changes. */
+.noir-bulb {
+  display: block;
+  max-width: none;
+  overflow: visible;
+  pointer-events: none;
+}
+.noir-bulb[data-level="0"] { --lit: 0; --glow: 0; --spread: 0.3; --glass: #2a2413; --shade: #15120a; --heat: #6b3c00; --wire: #ffb52e; --metal: #8d8d94; }
+.noir-bulb[data-level="1"] { --lit: 1; --glow: 0.5; --spread: 0.42; --glass: #2a2413; --shade: #15120a; --heat: #7a4400; --wire: #ffb52e; --metal: #a79f89; }
+.noir-bulb[data-level="2"] { --lit: 1; --glow: 0.75; --spread: 0.62; --glass: #7d6110; --shade: #3c2e08; --heat: #c98a00; --wire: #fff0b0; --metal: #cfc4a6; }
+.noir-bulb[data-level="3"] { --lit: 1; --glow: 0.95; --spread: 0.84; --glass: #ffc91f; --shade: #e39a00; --heat: #fff3b0; --wire: #ffffff; --metal: #f2ead6; }
+.noir-bulb[data-level="4"] { --lit: 1; --glow: 1; --spread: 1.15; --glass: #fff3c0; --shade: #ffd95a; --heat: #ffdf70; --wire: #e08c00; --metal: #f2ead6; }
+
+.noir-bulb :is(.bulb-glow, .bulb-lit, .bulb-glass, .bulb-shade, .bulb-heat, .bulb-wire, .bulb-screw, .bulb-socket) {
+  transition: fill 1000ms 200ms, stroke 1000ms 200ms, opacity 1000ms 200ms, transform 1000ms 200ms;
+}
+.noir-bulb :is(.bulb-glow, .bulb-bloom) { transform-box: view-box; transform-origin: 195px 203px; }
+.noir-bulb .bulb-glow { opacity: var(--glow); transform: scale(var(--spread)); }
+.noir-bulb .bulb-lit { opacity: var(--lit); }
+.noir-bulb .bulb-glass { fill: var(--glass); }
+.noir-bulb .bulb-shade { fill: var(--shade); }
+.noir-bulb .bulb-heat { stroke: var(--heat); }
+.noir-bulb .bulb-wire { stroke: var(--wire); }
+.noir-bulb .bulb-screw { fill: var(--metal); }
+.noir-bulb .bulb-socket { stroke: var(--metal); }
+
+/* It hangs from a long cord, so it drifts more than it turns. */
+.noir-bulb .bulb-swing { transform-box: view-box; transform-origin: 195px -210px; }
+.noir-bulb[data-beat="rest"] .bulb-swing { animation: bulb-swing-b 4200ms 300ms both; }
+.noir-bulb[data-beat="a"] .bulb-swing { animation: bulb-swing-a 4200ms both; }
+.noir-bulb[data-beat="b"] .bulb-swing { animation: bulb-swing-b 4200ms both; }
+.noir-bulb[data-beat="a"] .bulb-flicker { animation: bulb-flicker-a 1150ms both; }
+.noir-bulb[data-beat="b"] .bulb-flicker { animation: bulb-flicker-b 1150ms both; }
+.noir-bulb[data-checking] .bulb-flicker { animation: bulb-waver 1400ms ease-in-out infinite; }
+.noir-bulb[data-bloom] .bulb-bloom { animation: bulb-bloom 1500ms 500ms both; }
+
+@keyframes bulb-swing-a { 0%, 100% { transform: rotate(0deg); } 14% { transform: rotate(2.6deg); } 36% { transform: rotate(-2deg); } 57% { transform: rotate(1.2deg); } 77% { transform: rotate(-0.6deg); } 91% { transform: rotate(0.25deg); } }
+@keyframes bulb-swing-b { 0%, 100% { transform: rotate(0deg); } 14% { transform: rotate(2.6deg); } 36% { transform: rotate(-2deg); } 57% { transform: rotate(1.2deg); } 77% { transform: rotate(-0.6deg); } 91% { transform: rotate(0.25deg); } }
+/* Two dips only: well under the three-flashes-a-second safety limit. */
+@keyframes bulb-flicker-a { 0%, 72%, 100% { opacity: 1; } 14% { opacity: 0.25; } 30% { opacity: 0.95; } 48% { opacity: 0.35; } }
+@keyframes bulb-flicker-b { 0%, 72%, 100% { opacity: 1; } 14% { opacity: 0.25; } 30% { opacity: 0.95; } 48% { opacity: 0.35; } }
+@keyframes bulb-waver { 0%, 100% { opacity: 1; } 50% { opacity: 0.65; } }
+@keyframes bulb-bloom { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.16); } }
+
+/* The game on a phone: one screen, with a small bulb hanging beside the puzzle. */
+.phone-bulb { width: 195px; height: 113px; right: -53px; }
+.phone-game .bulb-glow { opacity: calc(var(--glow) * 0.6); }
+.phone-scenario {
+  margin-top: 2px;
+  padding-bottom: 12px;
+  /* Fades the last line of a puzzle that is too long to fit, as a sign that it scrolls. */
+  mask-image: linear-gradient(to top, transparent, #000 14px);
+}
+.phone-game [role="log"] [data-slot="button"] { min-height: 2.5rem; }
+.phone-puzzle { min-height: 120px; }
+.phone-game[data-keyboard] .phone-scenario { margin-top: 10px; }
+.phone-game[data-tight] .phone-puzzle { min-height: 92px; }
+.phone-game[data-tight] .phone-bulb { width: 156px; height: 90px; right: -34px; }
+.phone-game[data-tight] [role="log"] { padding-block: 6px; }
+.phone-game[data-tight] .phone-composer { padding-block: 4px; }
+.phone-game[data-tight] .phone-composer > * + * { margin-top: 4px; }
+/* Ask is bone-coloured and Solve is yellow, so it is clear which one you are typing in. */
+.phone-switch { background-color: var(--page); }
+.phone-switch button { color: var(--ink-muted); }
+.phone-composer[data-mode="ask"] .phone-switch [aria-pressed="true"],
+.phone-composer .phone-send:not(:disabled) { background-color: var(--bone); color: var(--page); }
+.phone-composer[data-mode="solve"] .phone-switch [aria-pressed="true"] { background-color: var(--yellow); color: var(--page); }
+.phone-composer[data-mode="solve"] { box-shadow: 0 -2px 0 var(--yellow); }
+.phone-composer[data-mode="solve"] [data-slot="textarea"] { border-color: var(--yellow); }
 
 @media (prefers-reduced-motion: reduce) {
-  .answer-glow {
-    animation: none;
+  .noir-bulb, .noir-bulb *, .room [data-slot="card"] {
+    animation: none !important;
+    transition: none !important;
   }
 }
