@@ -32,6 +32,14 @@ function envInt(name: string, fallback: number): number {
 // Each number can also be set on its own (LEARN_MIN_PLAYS, LEARN_MIN_RATINGS,
 // FLAG_AUTO_ACCEPT_DAYS), which wins over the stage.
 export type LearnStage = 'friends' | 'public';
+
+/**
+ * Owner review (LEARN_REQUIRE_REVIEW, on unless set to "off"): lessons drafted
+ * from player results wait for your approval on /admin before the puzzle
+ * writer sees them, and only "wrong answer" reports you confirm teach the host.
+ * Your own Great / Bad verdicts always count straight away.
+ */
+export const reviewRequired = () => process.env.LEARN_REQUIRE_REVIEW !== 'off';
 export const learnStage = (): LearnStage => (process.env.LEARN_STAGE === 'public' ? 'public' : 'friends');
 const STAGE_DEFAULTS = {
   friends: { minPlays: 1, minRatings: 1, flagDays: 3 as number | null },
@@ -46,6 +54,7 @@ export const MIN_RATINGS = () => envInt('LEARN_MIN_RATINGS', STAGE_DEFAULTS[lear
 const LOOKBACK_DAYS = () => envInt('LEARN_LOOKBACK_DAYS', 90);
 /** Days before an unreviewed flag counts; null means only confirmed flags count. */
 function flagAutoAcceptDays(): number | null {
+  if (reviewRequired()) return null;
   const raw = process.env.FLAG_AUTO_ACCEPT_DAYS;
   if (raw === 'off') return null;
   if (raw === undefined || raw === '') return STAGE_DEFAULTS[learnStage()].flagDays;
@@ -66,6 +75,7 @@ export interface PuzzleStats {
   judgeScore: number | null;
   ownerVerdict: string | null;
   ownerNote: string | null;
+  lessonApproval: string | null;
   /** Different players who asked, guessed or gave up (one game each; see below). */
   plays: number;
   solved: number;
@@ -92,6 +102,8 @@ export interface Verdict {
   reasons: string[];
   /** Your own verdict decided it, not player stats. */
   byOwner: boolean;
+  /** Drafted from player results and waiting for your approval (owner review on). */
+  pendingReview?: boolean;
 }
 
 /** Games where the player did something: asked, guessed or gave up. */
@@ -109,7 +121,7 @@ export async function getPuzzleStats(opts: { sinceDate?: string; dates?: string[
     orderBy: { date: 'desc' },
     select: {
       date: true, number: true, theme: true, difficulty: true, scenario: true, solution: true,
-      judgeScore: true, ownerVerdict: true, ownerNote: true,
+      judgeScore: true, ownerVerdict: true, ownerNote: true, lessonApproval: true,
     },
   });
   if (puzzles.length === 0) return [];
@@ -187,8 +199,21 @@ function median(values: number[]): number | null {
   return round1(sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2);
 }
 
-/** Decide whether a puzzle is a "more like this", an "avoid this", or not enough data yet. */
+/**
+ * The lesson for a puzzle, including whether it still waits for your review.
+ * A drafted lesson you rejected counts as no lesson.
+ */
 export function verdictFor(s: PuzzleStats): Verdict {
+  const v = draftVerdict(s);
+  if (v.byOwner || v.lesson === null || !reviewRequired()) return v;
+  if (s.lessonApproval === 'rejected') {
+    return { lesson: null, reasons: ['You rejected the suggested lesson.', ...v.reasons], byOwner: true, pendingReview: false };
+  }
+  return { ...v, pendingReview: s.lessonApproval !== 'approved' };
+}
+
+/** Decide from your verdict or player results whether a puzzle is a "more like this", an "avoid this", or neither. */
+function draftVerdict(s: PuzzleStats): Verdict {
   if (s.ownerVerdict === 'great' || s.ownerVerdict === 'bad') {
     return {
       lesson: s.ownerVerdict === 'great' ? 'liked' : 'disliked',
@@ -245,7 +270,8 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
  */
 export async function buildGeneratorFeedback(): Promise<string> {
   const stats = await getPuzzleStats({ sinceDate: since(LOOKBACK_DAYS()) });
-  const judged = stats.map(s => ({ s, v: verdictFor(s) }));
+  // Lessons waiting for your approval are left out.
+  const judged = stats.map(s => ({ s, v: verdictFor(s) })).filter(j => !j.v.pendingReview);
   // Your verdicts first, then newest first (stats are already newest first).
   const pick = (lesson: Lesson, max: number) => judged
     .filter(j => j.v.lesson === lesson)

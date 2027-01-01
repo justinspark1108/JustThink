@@ -54,6 +54,8 @@ jobs:
       AI_JUDGE_MAX_TOKENS: '32000'
       # friends (default) or public: how much player data a lesson needs. Keep it the same as in Vercel.
       LEARN_STAGE: ${{ vars.LEARN_STAGE || 'friends' }}
+      # on (default): lessons from player results wait for approval on /admin. off: they count automatically.
+      LEARN_REQUIRE_REVIEW: ${{ vars.LEARN_REQUIRE_REVIEW || 'on' }}
       DAILY_TIMEZONE: ${{ vars.DAILY_TIMEZONE || 'America/New_York' }}
       DAILY_LAUNCH_DATE: ${{ vars.DAILY_LAUNCH_DATE || '2026-12-05' }}
     steps:

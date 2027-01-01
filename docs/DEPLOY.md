@@ -113,6 +113,12 @@ What it doesn't stop: someone who clears their browser data, uses private window
 browsers gets a new id each time, so a determined troll can still add votes. That's why the
 public stage waits for 10 different players and only uses reports you confirm.
 
+**Owner review.** `LEARN_REQUIRE_REVIEW` is on unless set to `off` (in Vercel and the GitHub
+repository variables). While it's on, a lesson drafted from player results shows as "Needs you"
+on `/admin`; open the puzzle and press Approve or Reject. Only approved lessons, your own Great /
+Bad verdicts, comments you pressed "Use it" on, and reports you confirmed reach the AI. Set it to
+`off` once you trust the drafts; then the stage rules below decide on their own.
+
 **Stages.** Set `LEARN_STAGE` in both Vercel and the GitHub repository variables:
 
 | | `friends` (default) | `public` |

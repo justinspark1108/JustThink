@@ -5,7 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { db } from '@/lib/db';
 import { adminConfigured, isAdmin } from '@/lib/admin-auth';
 import {
-  MIN_PLAYS, MIN_RATINGS, PLAYED, buildGeneratorFeedback, learnStage, getHostCorrections, getPuzzleStats, hostLessonsText, verdictFor,
+  MIN_PLAYS, MIN_RATINGS, PLAYED, buildGeneratorFeedback, learnStage, reviewRequired, getHostCorrections, getPuzzleStats, hostLessonsText, verdictFor,
 } from '@/lib/learning';
 import { logout, reviewComment, reviewFlag } from './actions';
 import { LoginForm } from './login-form';
@@ -96,7 +96,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       <Section
         title="Daily puzzles"
-        description={`Last 60 days, counting one game and one rating per player. Learning stage: ${learnStage()} (a puzzle becomes an example once ${MIN_PLAYS()} players finish it or ${MIN_RATINGS()} rate it; stars are the typical rating). Your own verdict always wins. Click a date to review it.`}
+        description={`Last 60 days, counting one game and one rating per player. Learning stage: ${learnStage()} (a puzzle becomes an example once ${MIN_PLAYS()} players finish it or ${MIN_RATINGS()} rate it; stars are the typical rating). Your own verdict always wins.${reviewRequired() ? ' Owner review is on: lessons drafted from player results wait for you ("Needs you"); open the puzzle to approve or reject.' : ''} Click a date to review it.`}
       >
         {stats.length === 0 ? (
           <p className="text-sm text-muted-foreground">No daily puzzles yet.</p>
@@ -130,7 +130,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                     <TableCell className="text-right">{s.avgQuestionsToSolve ?? '–'}</TableCell>
                     <TableCell className="text-right">{s.avgRating !== null ? `${s.avgRating} (${s.ratings})` : '–'}</TableCell>
                     <TableCell className="text-right">{s.openFlags || ''}</TableCell>
-                    <TableCell><LessonBadge lesson={v.lesson} byOwner={v.byOwner} /></TableCell>
+                    <TableCell><LessonBadge lesson={v.lesson} byOwner={v.byOwner} pending={v.pendingReview} /></TableCell>
                   </TableRow>
                 );
               })}
@@ -141,7 +141,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       <Section
         title="Answers players say were wrong"
-        description={`Confirm the ones where the host really got it wrong; they become corrections for the host right away. ${learnStage() === 'public' ? 'In the public stage, ones you leave are never used.' : 'Ones you leave are used after a few days.'} Dismissed ones never.`}
+        description={`Confirm the ones where the host really got it wrong; they become corrections for the host right away. ${reviewRequired() || learnStage() === 'public' ? 'Ones you leave are never used.' : 'Ones you leave are used after a few days.'} Dismissed ones never.`}
       >
         {openFlags.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing to review.</p>
