@@ -497,7 +497,22 @@ Return ONLY valid JSON, no markdown fences, no explanation, with the fields in t
 
 // ---------------------------------------------------------------------------
 
-export const PROMPT_VERSIONS: Record<string, PromptVersion> = { v1, v2, v3, v4, v5, v6, v7 };
+// Added to every version, so a puzzle always tells players what to work out
+// (Justin, Dec 31). parsePuzzle() in puzzle-gen.ts joins it to the scenario.
+const QUESTION_RULE = `ONE MORE FIELD: add "question" to the JSON, right after "scenario". It is the short open question players see straight after the scenario, telling them what to work out.
+- Start with Why, What, How or Who, at most 8 words, for example "Why?", "What happened?", "How did she know?". It must not be answerable with yes or no.
+- It must fit this scenario: ask about the strangest thing in it.
+- It must give nothing away: no new facts, no hint at the twist, nothing that isn't already in the scenario. If in doubt, use "Why?" or "What happened?".
+- Keep the question out of "scenario" itself. It doesn't count toward the scenario's word limit.`;
+
+const withQuestionRule = (v: PromptVersion): PromptVersion => ({
+  ...v,
+  system: (theme, avoid, opts) => `${v.system(theme, avoid, opts)}\n\n${QUESTION_RULE}`,
+});
+
+export const PROMPT_VERSIONS: Record<string, PromptVersion> = Object.fromEntries(
+  [v1, v2, v3, v4, v5, v6, v7].map(v => [v.id, withQuestionRule(v)]),
+);
 
 export const DEFAULT_PROMPT_VERSION = 'v3';
 

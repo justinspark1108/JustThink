@@ -5,13 +5,15 @@
 // the free plan). That matters while DeepSeek with thinking on writes the puzzles:
 // it takes 5 to 7 minutes per candidate.
 //
-// Safe to re-run: a day that already has a puzzle is skipped.
+// Safe to re-run: a day that already has a puzzle is skipped. Stored puzzles that
+// don't end with a question yet get one first (see src/lib/question-backfill.ts).
 //
 //   DATABASE_URL=... DEEPSEEK_API_KEY=... bun run daily            # today + tomorrow
 //   bun run daily 2026-12-24                                       # one specific day
 
 import { addDays, getOrCreateDailyPuzzle, isDateKey, todayKey, DAILY_LAUNCH_DATE } from '@/lib/daily';
 import { modelSpecFor } from '@/lib/ai';
+import { addMissingQuestions } from '@/lib/question-backfill';
 import { db } from '@/lib/db';
 
 async function main() {
@@ -24,6 +26,12 @@ async function main() {
 
   console.log(`Models: generate=${modelSpecFor('generate')} judge=${modelSpecFor('judge')}`);
   let failed = false;
+  try {
+    for (const q of await addMissingQuestions()) console.log(`${q.date}: added "${q.question}" to #${q.number}`);
+  } catch (error) {
+    failed = true;
+    console.error('Adding missing questions FAILED', error);
+  }
   for (const date of dates) {
     const started = Date.now();
     try {
