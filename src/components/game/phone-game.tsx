@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { AlertTriangle, ArrowLeft, Loader2, Mic, MicOff, Send } from 'lucide-react';
+import { SiteHeader } from '@/components/site-header';
 import { NoirBulb } from '@/components/noir/noir-bulb';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,6 +46,7 @@ interface PhoneGameProps {
   onToggleListening: () => void;
   onExit: () => void;
   exitLabel: string;
+  streak: number;
 }
 
 /** The part of the screen the keyboard leaves free. Browsers don't shrink the page for it. */
@@ -78,6 +80,13 @@ function useVisibleArea() {
   return area;
 }
 
+/** Cuts a long puzzle partway through a line, so it never looks finished while its question is still hidden. */
+function promptHeight(limit: number) {
+  const line = 27.9; // 1.125rem text at 1.55
+  const padding = 8;
+  return padding + (Math.max(1, Math.floor((limit - padding) / line - 0.6)) + 0.6) * line;
+}
+
 /** A yes/no question typed into the answer box by mistake. */
 function looksLikeQuestion(text: string) {
   return text.length <= 300
@@ -99,6 +108,7 @@ export function PhoneGame(props: PhoneGameProps) {
   const atEndRef = useRef(true);
   // A small phone with the keyboard up: everything gives a little so the newest answer still shows.
   const tight = area.keyboard && area.height < 400;
+  const questions = `${props.questionCount} question${props.questionCount === 1 ? '' : 's'}`;
   const solving = mode === 'solve';
   const hasSolution = Boolean(props.solutionBlock);
 
@@ -183,8 +193,15 @@ export function PhoneGame(props: PhoneGameProps) {
       data-tight={tight || undefined}
       style={{ top: area.top, height: area.height || '100dvh' }}
     >
-      {/* Always in view: the puzzle, and the bulb hanging beside it */}
-      <section aria-label="The puzzle" className="phone-puzzle relative shrink-0 overflow-hidden border-b bg-card pr-[88px]">
+      <SiteHeader
+        streak={props.streak}
+        onHome={props.onExit}
+        slim={area.keyboard ? [props.number !== undefined && `#${props.number}`, questions].filter(Boolean).join(' · ') : undefined}
+        className="relative z-10 shrink-0"
+      />
+
+      {/* Always in view: the puzzle in its own box, and the bulb hanging beside it */}
+      <section aria-label="The puzzle" className="phone-puzzle relative shrink-0 overflow-hidden border-b pb-2.5 pl-3 pr-[78px]">
         <NoirBulb
           level={props.level}
           beat={props.beat}
@@ -193,27 +210,23 @@ export function PhoneGame(props: PhoneGameProps) {
           className="phone-bulb absolute top-0"
         />
         {!area.keyboard && (
-          <div className="relative flex h-12 items-center gap-1 pl-1">
-            <Button variant="ghost" size="icon" className="size-11" onClick={props.onExit} aria-label="Back">
+          <div className="relative -ml-3 flex h-11 items-center text-xs text-muted-foreground">
+            <Button variant="ghost" size="icon" className="-mr-1.5 size-11 shrink-0" onClick={props.onExit} aria-label="Back">
               <ArrowLeft className="size-5" />
             </Button>
-            <div className="min-w-0 text-xs leading-tight text-muted-foreground">
-              <p className="truncate">
-                {props.number !== undefined && <span className="font-bold text-foreground">#{props.number} </span>}
-                <span className="capitalize">{props.theme}</span>
-              </p>
-              <p>
-                {props.questionCount} question{props.questionCount === 1 ? '' : 's'}
-                {props.easy && ', hints on'}
-              </p>
-            </div>
+            {props.number !== undefined && <span className="shrink-0 font-bold text-foreground">#{props.number}</span>}
+            <span className="truncate capitalize">{props.number !== undefined && <>&nbsp;·&nbsp;</>}{props.theme}</span>
+            <span className="shrink-0">&nbsp;·&nbsp;{questions}</span>
           </div>
         )}
-        <div className="phone-scenario relative overflow-y-auto overscroll-contain pl-4"
-          style={{ maxHeight: area.height * (tight ? 0.3 : area.keyboard ? 0.34 : 0.4) }}
-          tabIndex={0}
-        >
-          <p className="text-sm font-medium">{props.scenario}</p>
+        <div className="phone-prompt relative overflow-hidden rounded-lg border bg-card">
+          <div
+            className="phone-scenario overflow-y-auto overscroll-contain px-3 pt-2"
+            style={{ maxHeight: promptHeight(area.height * (tight ? 0.24 : area.keyboard ? 0.3 : 0.36)) }}
+            tabIndex={0}
+          >
+            <p className="text-sm font-medium">{props.scenario}</p>
+          </div>
         </div>
       </section>
 
@@ -230,7 +243,7 @@ export function PhoneGame(props: PhoneGameProps) {
       >
         {messages.length === 0 && !isAsking && !isFinished && (
           <p className="py-4 text-center text-sm text-muted-foreground">
-            Ask yes/no questions to work out what happened. When you think you know, tap Solve.
+            Ask yes/no questions to work out what happened. When you think you know, tap Solve.{props.easy && ' Hints are on.'}
           </p>
         )}
         {messages.map((message, index) => (

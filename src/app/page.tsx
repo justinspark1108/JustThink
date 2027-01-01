@@ -6,8 +6,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { PuzzleGame, type GamePuzzle, type GameFinish } from '@/components/game/puzzle-game';
 import { ShareCard } from '@/components/game/share-card';
-import { Loader2, AlertTriangle, CalendarDays, Flame, CheckCircle2, Flag, PlayCircle } from 'lucide-react';
+import { Loader2, AlertTriangle, CalendarDays, CheckCircle2, Flag, PlayCircle } from 'lucide-react';
 import { LogoMark } from '@/components/logo-mark';
+import { SiteHeader } from '@/components/site-header';
 import { NoirBulb } from '@/components/noir/noir-bulb';
 import {
   bulbLevel,
@@ -147,29 +148,14 @@ export default function Home() {
   const todayResult = daily ? results[daily.date] : undefined;
   // Before the first answer the filament just glimmers, so the page isn't dark.
   const homeLevel = todayResult?.outcome === 'solved' ? 4 : Math.max(1, daily && !active ? bulbLevel(loadGame(daily.id)) : 1);
-  // On a phone the game takes the whole screen and has its own Back button.
+  // On a phone the game takes the whole screen and shows the header itself.
   const fullScreenGame = isMobile && active !== null && !loadingLabel;
   const pastDays = archive.filter(a => a.date !== daily?.date);
 
   return (
     <div className="reading min-h-screen bg-background flex flex-col">
       {/* Header */}
-      <header hidden={fullScreenGame} className="border-b border-border/60 bg-background sticky top-0 z-50">
-        <div className="max-w-4xl mx-auto px-4 py-2.5 flex items-center justify-between">
-          <button type="button" className="flex items-center gap-2" onClick={exitToHome}>
-            <LogoMark className="h-10 w-10" />
-            <h1 className="font-logo text-[1.625rem] leading-none text-[var(--bone)]">Just Think</h1>
-          </button>
-          <div className="flex items-center gap-3">
-            {streak > 0 && (
-              <Badge variant="secondary" className="gap-1" title="Daily streak">
-                <Flame className="h-3.5 w-3.5 text-primary" />
-                {streak}
-              </Badge>
-            )}
-          </div>
-        </div>
-      </header>
+      {!fullScreenGame && <SiteHeader streak={streak} onHome={exitToHome} className="sticky top-0 z-50" />}
 
       <main className="max-w-4xl mx-auto px-4 py-8 flex-1 w-full">
         {/* Loading */}
@@ -201,6 +187,7 @@ export default function Home() {
             persist={active.kind === 'daily'}
             exitLabel={active.kind === 'daily' ? 'Back to today' : 'Back to home'}
             onExit={exitToHome}
+            streak={streak}
             onFinish={active.kind === 'daily'
               ? (r) => handleDailyFinish(active.puzzle.date, r)
               : undefined}
