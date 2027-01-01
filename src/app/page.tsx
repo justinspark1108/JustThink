@@ -18,6 +18,7 @@ import {
   type DailyResult,
   type GameMode,
 } from '@/lib/daily-client';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { recordVisit } from '@/lib/visit-client';
 
 interface DailyPuzzle extends GamePuzzle {
@@ -45,6 +46,7 @@ function formatDate(key: string) {
 export default function Home() {
   // One puzzle, one way to play: pure yes/no, like everyone else today.
   const gameMode: GameMode = 'hard';
+  const isMobile = useIsMobile();
   const [active, setActive] = useState<Active | null>(null);
   const [loadingLabel, setLoadingLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -145,12 +147,14 @@ export default function Home() {
   const todayResult = daily ? results[daily.date] : undefined;
   // Before the first answer the filament just glimmers, so the page isn't dark.
   const homeLevel = todayResult?.outcome === 'solved' ? 4 : Math.max(1, daily && !active ? bulbLevel(loadGame(daily.id)) : 1);
+  // On a phone the game takes the whole screen and has its own Back button.
+  const fullScreenGame = isMobile && active !== null && !loadingLabel;
   const pastDays = archive.filter(a => a.date !== daily?.date);
 
   return (
     <div className="reading min-h-screen bg-background flex flex-col">
       {/* Header */}
-      <header className="border-b border-border/60 bg-background sticky top-0 z-50">
+      <header hidden={fullScreenGame} className="border-b border-border/60 bg-background sticky top-0 z-50">
         <div className="max-w-4xl mx-auto px-4 py-2.5 flex items-center justify-between">
           <button type="button" className="flex items-center gap-2" onClick={exitToHome}>
             <LogoMark className="h-10 w-10" />
@@ -305,7 +309,7 @@ export default function Home() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-border/40 mt-auto">
+      <footer hidden={fullScreenGame} className="border-t border-border/40 mt-auto">
         <div className="max-w-4xl mx-auto px-4 py-6 text-center text-sm text-muted-foreground">
           A new lateral thinking puzzle every day. Ask yes/no questions to solve the mystery.
         </div>

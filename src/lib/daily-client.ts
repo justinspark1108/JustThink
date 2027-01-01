@@ -6,12 +6,15 @@ export type GameMode = 'easy' | 'hard';
 
 export interface ChatMessage {
   id: string;
-  type: 'question' | 'answer' | 'error' | 'hint';
+  /** 'result' is a judged answer whose text wasn't saved. */
+  type: 'question' | 'answer' | 'error' | 'hint' | 'guess' | 'result';
   content: string;
   /** For answers: the server's id for this question, used to report a wrong answer. */
   eventId?: string;
   /** For answers: what the player reported it should have been. */
   flagged?: string;
+  /** For answers to the puzzle itself: how they were judged. */
+  result?: SolutionResult;
 }
 
 export interface SolutionResult {
