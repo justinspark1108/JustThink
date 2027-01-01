@@ -21,7 +21,6 @@ export interface SolutionResult {
   status: 'correct' | 'partial' | 'incorrect';
   accuracy: number;
   feedback: string;
-  missingElements?: string[];
 }
 
 /** Everything needed to resume a puzzle where the player left off. */

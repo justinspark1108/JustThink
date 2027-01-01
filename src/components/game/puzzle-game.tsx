@@ -469,7 +469,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, streak, persist = 
   const getResultTitle = (status: string) => {
     switch (status) {
       case 'correct': return 'Correct!';
-      case 'partial': return 'Almost there!';
+      case 'partial': return 'Partly right';
       case 'incorrect': return 'Not quite...';
       default: return '';
     }
