@@ -39,8 +39,10 @@ interface PhoneGameProps {
   onReveal: () => void;
   /** The full solution, once the player has asked to see it. */
   solutionBlock: ReactNode;
-  /** Share card and rating, shown after the game ends. */
+  /** Share card, shown after the game ends. */
   finishedExtras: ReactNode;
+  /** Stars and comment box, kept in the bottom bar after the game ends so they can't be scrolled past. */
+  ratePuzzle: ReactNode;
   speechSupported: boolean;
   isListening: boolean;
   onToggleListening: () => void;
@@ -270,8 +272,9 @@ export function PhoneGame(props: PhoneGameProps) {
           </p>
         )}
 
+        {isFinished && props.ratePuzzle}
         {isFinished ? (
-          hasSolution ? (
+          area.keyboard ? null : hasSolution ? (
             <Button variant="outline" className="h-12 w-full" onClick={props.onExit}>{props.exitLabel}</Button>
           ) : (
             <Button className="h-12 w-full" onClick={props.onReveal} disabled={isRevealing}>

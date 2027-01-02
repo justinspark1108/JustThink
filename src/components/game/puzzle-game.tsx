@@ -6,11 +6,12 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
-import { Send, CheckCircle2, AlertCircle, XCircle, Loader2, Mic, MicOff, AlertTriangle, ArrowLeft, Star, Flag } from 'lucide-react';
+import { Send, CheckCircle2, AlertCircle, XCircle, Loader2, Mic, MicOff, AlertTriangle, ArrowLeft, Flag } from 'lucide-react';
 import { PhoneGame } from '@/components/game/phone-game';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Brightness } from '@/components/noir/brightness';
 import { NoirBulb } from '@/components/noir/noir-bulb';
+import { RatePuzzle } from '@/components/game/rate-puzzle';
 import { cn } from '@/lib/utils';
 import {
   bulbLevel,
@@ -18,10 +19,12 @@ import {
   loadGame,
   randomId,
   saveGame,
+  savedRating,
   type ChatMessage as Message,
   type GameMode,
   type SolutionResult,
   type SavedGame,
+  type SavedRating,
 } from '@/lib/daily-client';
 
 export interface GamePuzzle {
@@ -87,12 +90,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, streak, persist = 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Rating state
-  const [userRating, setUserRating] = useState(0);
-  const [hoveredStar, setHoveredStar] = useState(0);
-  const [ratingFeedback, setRatingFeedback] = useState('');
-  const [ratingSubmitted, setRatingSubmitted] = useState(saved?.ratingSubmitted ?? false);
-  const [isSubmittingRating, setIsSubmittingRating] = useState(false);
+  const [rating, setRating] = useState<SavedRating | null>(() => savedRating(saved));
 
   // Voice input state
   const [isListening, setIsListening] = useState(false);
@@ -125,9 +123,9 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, streak, persist = 
     if (!persist) return;
     saveGame(puzzle.id, {
       playId, mode: gameMode, messages, history, questionCount, guesses, solutionResult, bestAccuracy,
-      revealedSolution, showSolution, gaveUp, ratingSubmitted,
+      revealedSolution, showSolution, gaveUp, rating,
     });
-  }, [persist, puzzle.id, playId, gameMode, messages, history, questionCount, guesses, solutionResult, bestAccuracy, revealedSolution, showSolution, gaveUp, ratingSubmitted]);
+  }, [persist, puzzle.id, playId, gameMode, messages, history, questionCount, guesses, solutionResult, bestAccuracy, revealedSolution, showSolution, gaveUp, rating]);
 
   // Report the finish once (the parent records results / streaks).
   const reportedRef = useRef(false);
@@ -147,6 +145,15 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, streak, persist = 
       lastMessageRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }, [chat.length]);
+
+  // On a computer, bring a newly shown solution clear of the rating bar at the bottom of the screen.
+  const solutionShownRef = useRef(showSolution);
+  useEffect(() => {
+    if (showSolution && !solutionShownRef.current && !isMobile) {
+      answerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    solutionShownRef.current = showSolution;
+  }, [showSolution, isMobile]);
 
   // Initialize speech recognition
   useEffect(() => {
@@ -385,40 +392,6 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, streak, persist = 
     }
   };
 
-  const submitRating = async () => {
-    if (userRating === 0 || isSubmittingRating) return;
-
-    setIsSubmittingRating(true);
-
-    try {
-      const response = await fetch('/api/rate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          puzzleId: puzzle.id,
-          scenario: puzzle.scenario,
-          theme: puzzle.theme,
-          rating: userRating,
-          feedback: ratingFeedback.trim() || null,
-          playId,
-          playerId: getPlayerId(),
-        }),
-      });
-
-      const data = await response.json();
-
-      if (data.success) {
-        setRatingSubmitted(true);
-      } else if (data.error) {
-        setError(data.error);
-      }
-    } catch {
-      // Silent fail for ratings
-    } finally {
-      setIsSubmittingRating(false);
-    }
-  };
-
   // Report that the host's answer was wrong, and what it should have been.
   const flagAnswer = async (messageId: string, eventId: string, shouldBe: string) => {
     setFlagOpen(null);
@@ -589,73 +562,8 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, streak, persist = 
     </div>
   ) : null;
 
-  const ratingCard = showRating ? (
-    <Card>
-      <CardHeader className="pb-3">
-        <CardTitle className="text-lg">
-          How was this puzzle?
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {ratingSubmitted ? (
-          <div className="flex items-center gap-2 text-primary">
-            <CheckCircle2 className="h-4 w-4" />
-            <span className="text-sm">Thanks for your feedback!</span>
-          </div>
-        ) : (
-          <>
-            {/* Star rating */}
-            <div className="flex items-center gap-1">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  key={star}
-                  type="button"
-                  className="p-1 hover:scale-110 transition-transform"
-                  onMouseEnter={() => setHoveredStar(star)}
-                  onMouseLeave={() => setHoveredStar(0)}
-                  onClick={() => setUserRating(star)}
-                  disabled={isSubmittingRating}
-                >
-                  <Star
-                    className={cn(
-                      'h-6 w-6 transition-colors',
-                      (hoveredStar || userRating) >= star
-                        ? 'fill-primary text-primary'
-                        : 'text-muted-foreground/60'
-                    )}
-                  />
-                </button>
-              ))}
-              {userRating > 0 && (
-                <span className="ml-2 text-sm text-muted-foreground">
-                  {userRating}/5
-                </span>
-              )}
-            </div>
-
-            {/* Optional feedback */}
-            <Textarea
-              value={ratingFeedback}
-              onChange={(e) => setRatingFeedback(e.target.value)}
-              placeholder="Any thoughts? (optional — e.g., 'Great logic!', 'Felt unfair', 'Had a flaw')"
-              disabled={isSubmittingRating}
-              rows={2}
-              className="resize-none text-sm"
-            />
-
-            <Button
-              onClick={submitRating}
-              disabled={userRating === 0 || isSubmittingRating}
-              variant="outline"
-              className="h-12 w-full sm:w-auto"
-            >
-              {isSubmittingRating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Submit Rating
-            </Button>
-          </>
-        )}
-      </CardContent>
-    </Card>
+  const ratePuzzle = showRating ? (
+    <RatePuzzle puzzleId={puzzle.id} playId={playId} saved={rating} onSaved={setRating} compact={isMobile} />
   ) : null;
 
   if (isMobile) {
@@ -689,7 +597,8 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, streak, persist = 
         onSolve={submitSolution}
         onReveal={revealSolution}
         solutionBlock={solutionBlock}
-        finishedExtras={<>{finish && renderFinished?.(finish)}{ratingCard}</>}
+        finishedExtras={finish && renderFinished?.(finish)}
+        ratePuzzle={ratePuzzle}
         speechSupported={speechSupported}
         isListening={isListening}
         onToggleListening={toggleListening}
@@ -906,11 +815,15 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, streak, persist = 
           </CardContent>
         </Card>
 
+        {/* Rating, before the share card. Until it's answered it stays at the bottom of the screen, so nobody has to scroll to find it. */}
+        {ratePuzzle && (
+          <Card className={cn('py-4', !rating?.commented && 'sticky bottom-4 z-10 shadow-lg shadow-black/60')}>
+            <CardContent>{ratePuzzle}</CardContent>
+          </Card>
+        )}
+
         {/* Finished extras (e.g. share card) */}
         {finish && renderFinished?.(finish)}
-
-        {/* Rating Section */}
-        {ratingCard}
 
         {/* Exit */}
         <div className="flex justify-center pt-4">

@@ -11,7 +11,8 @@ import { cleanPlayerId, isPlayId } from '@/lib/game-log';
 //   be for this puzzle. The puzzle text and theme come from the saved game,
 //   not from the request.
 // - One rating per player per puzzle (and per game): rating again replaces
-//   the earlier one instead of adding a vote.
+//   the earlier one instead of adding a vote. Leaving `feedback` out keeps the
+//   earlier comment, so changing the stars doesn't erase it.
 // - Written comments wait for your approval on /admin before the puzzle
 //   writer sees them.
 export async function POST(request: NextRequest) {
@@ -65,7 +66,7 @@ export async function POST(request: NextRequest) {
 
     // The id the game was saved with wins over whatever this request claims.
     const playerId = play.playerId ?? cleanPlayerId(body.playerId);
-    const data = { puzzleId, scenario: play.scenario, theme: play.theme, rating, feedback, playId, playerId, commentStatus: null };
+    const data = { puzzleId, scenario: play.scenario, theme: play.theme, rating, playId, playerId, ...(body.feedback === undefined ? {} : { feedback, commentStatus: null }) };
 
     const existing = await db.puzzleRating.findFirst({
       where: { puzzleId, OR: [{ playId }, ...(playerId ? [{ playerId }] : [])] },
