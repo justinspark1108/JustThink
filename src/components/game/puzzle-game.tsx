@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Send, CheckCircle2, AlertCircle, XCircle, Loader2, Mic, MicOff, AlertTriangle, ArrowLeft, Flag } from 'lucide-react';
 import { PhoneGame } from '@/components/game/phone-game';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { Brightness } from '@/components/noir/brightness';
 import { NoirBulb } from '@/components/noir/noir-bulb';
 import { RatePuzzle } from '@/components/game/rate-puzzle';
 import { cn } from '@/lib/utils';
@@ -450,20 +451,21 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, streak, persist = 
 
   const showRating = isFinished || showSolution;
 
-  const renderResult = (result: SolutionResult) => (
+  /** `bulb` is the level the big bulb was at after this answer, set by the closest answer up to then. */
+  const renderResult = (result: SolutionResult, bulb: number) => (
     <div className="flex items-start gap-3 p-4 rounded-lg bg-muted/50">
       {getResultIcon(result.status)}
       <div className="space-y-1">
         <p className="text-lg font-semibold">{getResultTitle(result.status)}</p>
         <p className="text-sm">{result.feedback}</p>
-        {result.accuracy < 100 && result.accuracy >= 50 && (
-          <p className="text-xs text-muted-foreground">
-            Accuracy: {result.accuracy}%
-          </p>
-        )}
+        <Brightness level={bulbLevel({ solutionResult: result })} bulb={bulb} />
       </div>
     </div>
   );
+
+  const levelAfter = (msg: Message) => messages
+    .slice(0, messages.findIndex(m => m.id === msg.id) + 1)
+    .reduce((best, m) => (m.result ? Math.max(best, bulbLevel({ solutionResult: m.result })) : best), 0);
 
   const renderMessage = (msg: Message) => (
     <div
@@ -544,10 +546,10 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, streak, persist = 
             <span className="block text-xs font-bold text-primary">My answer</span>
             <span className="whitespace-pre-wrap break-words">{msg.content}</span>
           </div>
-          {msg.result && renderResult(msg.result)}
+          {msg.result && renderResult(msg.result, levelAfter(msg))}
         </div>
       )}
-      {msg.type === 'result' && msg.result && renderResult(msg.result)}
+      {msg.type === 'result' && msg.result && renderResult(msg.result, level)}
     </div>
   );
 
@@ -755,7 +757,7 @@ export function PuzzleGame({ puzzle, mode, onExit, exitLabel, streak, persist = 
           </CardHeader>
           <CardContent className="space-y-4">
             {/* Solution Result */}
-            {solutionResult && renderResult(solutionResult)}
+            {solutionResult && renderResult(solutionResult, level)}
 
             {/* Solution Input — available until solved */}
             {!isFinished ? (

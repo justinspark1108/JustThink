@@ -121,6 +121,9 @@ export function bulbLevel(game: Pick<SavedGame, 'solutionResult' | 'bestAccuracy
   return best >= 65 ? 3 : best >= 50 ? 2 : 1;
 }
 
+/** What each bulb level is called where a judged answer is shown. */
+export const BRIGHTNESS = ['Off', 'Low', 'Medium', 'High', 'Full'] as const;
+
 export function saveGame(puzzleId: string, game: SavedGame) {
   write(GAME_PREFIX + puzzleId, game);
 }
