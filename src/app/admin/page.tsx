@@ -187,7 +187,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       <Section
         title="Comments waiting for you"
-        description="Players' written comments reach the puzzle writer only after you approve them, so trolling and spam never do. Star ratings count either way."
+        description="Players' written comments reach the puzzle writer only after you approve them, so trolling and spam never do. Players can also comment on the game itself: press Ignore on those to keep them from the puzzle writer, and they stay listed under All ratings. Star ratings count either way."
       >
         {pendingComments.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing to review.</p>

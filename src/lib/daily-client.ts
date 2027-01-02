@@ -38,7 +38,15 @@ export interface SavedGame {
   revealedSolution: string | null;
   showSolution: boolean;
   gaveUp: boolean;
-  ratingSubmitted: boolean;
+  rating?: SavedRating | null;
+  /** Older saves only say that a rating was sent, not which one. */
+  ratingSubmitted?: boolean;
+}
+
+export interface SavedRating {
+  /** 1 to 5, or 0 if an older save didn't keep it. */
+  stars: number;
+  commented: boolean;
 }
 
 export interface DailyResult {
@@ -115,6 +123,10 @@ export function bulbLevel(game: Pick<SavedGame, 'solutionResult' | 'bestAccuracy
 
 export function saveGame(puzzleId: string, game: SavedGame) {
   write(GAME_PREFIX + puzzleId, game);
+}
+
+export function savedRating(game: SavedGame | null): SavedRating | null {
+  return game?.rating ?? (game?.ratingSubmitted ? { stars: 0, commented: true } : null);
 }
 
 export function loadResults(): Record<string, DailyResult> {
