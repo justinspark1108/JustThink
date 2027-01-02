@@ -24,7 +24,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   }
 
   const since = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
-  const [stats, openFlags, recent, totals, feedback, corrections, pendingComments, playerRows] = await Promise.all([
+  const [stats, openFlags, recent, totals, feedback, corrections, pendingComments, playerRows, allRatings] = await Promise.all([
     getPuzzleStats({ sinceDate: since }),
     db.gameEvent.findMany({
       where: { flagStatus: 'open' },
@@ -57,6 +57,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     db.gamePlay.findMany({
       where: { ...PLAYED, startedAt: { gte: new Date(Date.now() - 60 * 86_400_000) } },
       select: { playerId: true, puzzleId: true },
+    }),
+    db.puzzleRating.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      select: { id: true, puzzleId: true, scenario: true, rating: true, feedback: true, commentStatus: true, createdAt: true },
     }),
   ]);
 
@@ -206,6 +211,44 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               </div>
             ))}
           </div>
+        )}
+      </Section>
+
+      <Section
+        title="All ratings"
+        description="Every star rating and comment players sent, newest first. Comments marked 'waiting for you' can be approved in the box above."
+      >
+        {allRatings.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No ratings yet.</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>When</TableHead>
+                <TableHead>Puzzle</TableHead>
+                <TableHead>Stars</TableHead>
+                <TableHead>Comment</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {allRatings.map(r => {
+                const date = r.puzzleId.startsWith('daily-') ? r.puzzleId.slice(6) : null;
+                return (
+                  <TableRow key={r.id}>
+                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{when(r.createdAt)}</TableCell>
+                    <TableCell className="max-w-xs">
+                      {date ? <Link href={`/admin/puzzle/${date}`} className="font-medium hover:underline">{date}</Link> : <span className="font-medium">{r.puzzleId}</span>}
+                      <div className="truncate text-xs text-muted-foreground" title={r.scenario}>{r.scenario}</div>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</TableCell>
+                    <TableCell className="whitespace-normal text-sm">
+                      {r.feedback ? <>“{r.feedback}” <span className="text-xs text-muted-foreground">({r.commentStatus === 'approved' ? 'used by the AI' : r.commentStatus === 'hidden' ? 'ignored' : 'waiting for you'})</span></> : <span className="text-muted-foreground">–</span>}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
         )}
       </Section>
 
